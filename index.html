@@ -236,6 +236,38 @@
   .search-icon { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); font-size: 15px; opacity: 0.6; color: white; pointer-events: none; }
   .btn-search { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: white; border: none; border-radius: 999px; padding: 6px 14px; font-family: 'Sarabun', sans-serif; font-size: 13px; font-weight: 600; color: var(--green-mid); cursor: pointer; }
 
+  /* Auto-complete Dropdown */
+  .search-dropdown {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    right: 0;
+    background: white;
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-lg);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    z-index: 200;
+    display: flex;
+    flex-direction: column;
+  }
+  .search-suggestion {
+    padding: 10px 16px;
+    cursor: pointer;
+    text-align: left;
+    border-bottom: 1px solid #f3f4f6;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    transition: background 0.2s;
+  }
+  .search-suggestion:last-child { border-bottom: none; }
+  .search-suggestion:hover { background: var(--green-pale); }
+  .suggestion-icon { font-size: 16px; color: var(--text-secondary); }
+  .suggestion-text { flex: 1; }
+  .suggestion-title { font-size: 14px; font-weight: 600; color: var(--text-primary); font-family: 'Kanit', sans-serif; }
+  .suggestion-sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+
   .header-actions { display: flex; gap: 8px; align-items: center; }
   .btn-gps {
     background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.25);
@@ -558,10 +590,12 @@
       <div class="logo-icon">🌾</div>
       <div class="logo-text">เกษตรพยากรณ์<br><span class="logo-sub">Smart Weather for Farmers</span></div>
     </div>
-    <div class="search-wrap">
+    <div class="search-wrap" id="search-wrap">
       <span class="search-icon">🔍</span>
       <input type="text" class="search-input" id="search-input" placeholder="ค้นหาอำเภอ, จังหวัด..." autocomplete="off">
       <button class="btn-search" onclick="doSearch()">ค้นหา</button>
+      <!-- Auto-complete Dropdown -->
+      <div id="search-dropdown" class="search-dropdown" style="display: none;"></div>
     </div>
     <div class="header-actions">
       <button class="btn-gps" onclick="requestGPS()">📍 <span>GPS</span></button>
@@ -660,7 +694,7 @@
     </div>
   </div>
 
-  <!-- Rain Quick Answer (ใหม่) -->
+  <!-- Rain Quick Answer -->
   <div class="two-col fade-in" id="rain-answer-section" style="display:none; margin-bottom: 14px;">
     <div class="card" id="card-today" style="padding: 16px;">
       <div class="card-title" style="margin-bottom: 4px; font-size: 13px; color: inherit; opacity: 0.8;"><span class="card-icon">🎯</span> สรุปสภาพอากาศ: วันนี้</div>
@@ -933,10 +967,86 @@ function updateDataSourceBadge(airQ, ensemble) {
 }
 
 // ==========================================
-// SEARCH
+// SEARCH & AUTOCOMPLETE
 // ==========================================
+let searchTimeout = null;
+
+// Event สำหรับพิมพ์ค้นหา (Auto-complete)
+document.addEventListener('DOMContentLoaded', () => {
+  const searchInput = document.getElementById('search-input');
+  const searchDropdown = document.getElementById('search-dropdown');
+
+  searchInput.addEventListener('input', (e) => {
+    const q = e.target.value.trim();
+    
+    if (q.length < 2) {
+      searchDropdown.style.display = 'none';
+      return;
+    }
+
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(async () => {
+      try {
+        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=th`);
+        const data = await res.json();
+
+        if (data.results && data.results.length > 0) {
+          searchDropdown.innerHTML = data.results.map(r => {
+            const locationName = r.name;
+            const adminInfo = [r.admin1, r.country].filter(Boolean);
+            let subText = adminInfo.join(', ');
+            
+            // กันชื่อจังหวัดซ้ำซ้อนกับชื่ออำเภอ
+            if (r.admin1 && locationName.includes(r.admin1)) {
+               subText = r.country;
+            }
+            
+            return `
+              <div class="search-suggestion" onclick="selectLocation(${r.latitude}, ${r.longitude}, '${locationName.replace(/'/g, "\\'")}', '${(r.admin1 || '').replace(/'/g, "\\'")}')">
+                <div class="suggestion-icon">📍</div>
+                <div class="suggestion-text">
+                  <div class="suggestion-title">${locationName}</div>
+                  <div class="suggestion-sub">${subText}</div>
+                </div>
+              </div>
+            `;
+          }).join('');
+          searchDropdown.style.display = 'flex';
+        } else {
+          searchDropdown.innerHTML = `<div style="padding: 12px 16px; font-size: 13px; color: var(--text-secondary); text-align: center;">ไม่พบสถานที่ "${q}"</div>`;
+          searchDropdown.style.display = 'flex';
+        }
+      } catch (err) {
+        console.error('Autocomplete error', err);
+      }
+    }, 400); // หน่วงเวลา 400ms เพื่อไม่ให้ยิง API ถี่เกินไป
+  });
+});
+
+// ฟังก์ชันเมื่อคลิกเลือกจาก Auto-complete Dropdown
+window.selectLocation = function(lat, lon, name, admin1) {
+  const searchInput = document.getElementById('search-input');
+  const searchDropdown = document.getElementById('search-dropdown');
+  const full = `${name}${admin1 && name !== admin1 ? ', ' + admin1 : ''}`;
+  
+  searchInput.value = full;
+  searchDropdown.style.display = 'none';
+  fetchWeather(lat, lon, full);
+};
+
+// ปิด Dropdown เมื่อคลิกพื้นที่อื่นบนหน้าจอ
+document.addEventListener('click', (e) => {
+  const searchWrap = document.getElementById('search-wrap');
+  const searchDropdown = document.getElementById('search-dropdown');
+  if (searchWrap && !searchWrap.contains(e.target)) {
+    searchDropdown.style.display = 'none';
+  }
+});
+
+// ฟังก์ชันค้นหาเมื่อกดปุ่ม "ค้นหา" หรือกด Enter
 async function doSearch() {
   const q = document.getElementById('search-input').value.trim();
+  document.getElementById('search-dropdown').style.display = 'none'; // ปิด dropdown
   if (!q) return;
   setLoading(true);
   try {
@@ -946,7 +1056,7 @@ async function doSearch() {
       const { latitude, longitude, name, admin1 } = d.results[0];
       const full = `${name}${admin1 && name !== admin1 ? ', ' + admin1 : ''}`;
       fetchWeather(latitude, longitude, full);
-      document.getElementById('search-input').value = '';
+      document.getElementById('search-input').value = full;
     } else {
       showToast('ไม่พบสถานที่', `ไม่พบ "${q}" ลองพิมพ์ชื่อจังหวัดหรืออำเภอ`, 'warning');
       setLoading(false);
