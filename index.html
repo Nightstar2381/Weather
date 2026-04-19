@@ -1,0 +1,1654 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>🌾 เกษตรพยากรณ์ Pro — สภาพอากาศเพื่อเกษตรกร</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700;800&family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+  :root {
+    --green-deep: #0d4a2e;
+    --green-mid: #1a6b3c;
+    --green-bright: #22c55e;
+    --green-light: #dcfce7;
+    --green-pale: #f0fdf4;
+    --amber: #f59e0b;
+    --amber-light: #fef3c7;
+    --red: #ef4444;
+    --red-light: #fee2e2;
+    --blue: #3b82f6;
+    --blue-light: #eff6ff;
+    --sky: #0ea5e9;
+    --purple: #8b5cf6;
+    --gold: #d97706;
+    --text-primary: #111827;
+    --text-secondary: #6b7280;
+    --border: #e5e7eb;
+    --surface: #ffffff;
+    --bg: #f0fdf4;
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.04);
+    --shadow-md: 0 4px 12px rgba(0,0,0,0.08), 0 2px 4px rgba(0,0,0,0.04);
+    --shadow-lg: 0 12px 32px rgba(0,0,0,0.10), 0 4px 8px rgba(0,0,0,0.06);
+    --radius: 20px;
+    --radius-sm: 12px;
+    --radius-lg: 28px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Sarabun', sans-serif;
+    background: var(--bg);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* === POPUP ALERT === */
+  #alert-overlay {
+    position: fixed; inset: 0; z-index: 9999;
+    background: rgba(0,0,0,0.55);
+    backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+    padding: 16px;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.35s cubic-bezier(0.4,0,0.2,1);
+  }
+  #alert-overlay.show { opacity: 1; pointer-events: all; }
+
+  #alert-box {
+    background: var(--surface);
+    border-radius: var(--radius-lg);
+    padding: 0;
+    max-width: 420px;
+    width: 100%;
+    overflow: hidden;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.22);
+    transform: translateY(24px) scale(0.97);
+    transition: transform 0.35s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  #alert-overlay.show #alert-box { transform: translateY(0) scale(1); }
+
+  .alert-header {
+    padding: 20px 24px 16px;
+    display: flex; align-items: center; gap: 14px;
+  }
+  .alert-icon-wrap {
+    width: 52px; height: 52px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px; flex-shrink: 0;
+  }
+  .alert-level-danger .alert-header { background: linear-gradient(135deg, #fff1f2, #ffe4e6); }
+  .alert-level-danger .alert-icon-wrap { background: #fecaca; }
+  .alert-level-warning .alert-header { background: linear-gradient(135deg, #fffbeb, #fef3c7); }
+  .alert-level-warning .alert-icon-wrap { background: #fde68a; }
+  .alert-level-info .alert-header { background: linear-gradient(135deg, #eff6ff, #dbeafe); }
+  .alert-level-info .alert-icon-wrap { background: #bfdbfe; }
+  .alert-level-success .alert-header { background: linear-gradient(135deg, #f0fdf4, #dcfce7); }
+  .alert-level-success .alert-icon-wrap { background: #bbf7d0; }
+
+  .alert-title { font-family: 'Kanit', sans-serif; font-size: 18px; font-weight: 600; color: var(--text-primary); }
+  .alert-subtitle { font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
+
+  .alert-body { padding: 16px 24px; }
+  .alert-items { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+  .alert-item {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 12px 14px; border-radius: var(--radius-sm);
+    background: #f9fafb; border: 1px solid var(--border);
+  }
+  .alert-item-icon { font-size: 20px; flex-shrink: 0; margin-top: 1px; }
+  .alert-item-text { font-size: 14px; line-height: 1.6; color: var(--text-primary); }
+  .alert-item-text strong { color: var(--text-primary); }
+
+  .alert-actions { display: flex; gap: 10px; padding: 0 24px 20px; }
+  .btn-alert-primary {
+    flex: 1; padding: 12px; border-radius: var(--radius-sm);
+    background: var(--green-mid); color: white;
+    border: none; cursor: pointer; font-family: 'Sarabun', sans-serif;
+    font-size: 15px; font-weight: 600;
+    transition: background 0.2s, transform 0.15s;
+  }
+  .btn-alert-primary:hover { background: var(--green-deep); transform: translateY(-1px); }
+  .btn-alert-secondary {
+    padding: 12px 16px; border-radius: var(--radius-sm);
+    background: transparent; color: var(--text-secondary);
+    border: 1px solid var(--border); cursor: pointer;
+    font-family: 'Sarabun', sans-serif; font-size: 14px;
+    transition: background 0.2s;
+  }
+  .btn-alert-secondary:hover { background: #f3f4f6; }
+
+  /* Toast Notifications */
+  #toast-container {
+    position: fixed; top: 16px; right: 16px; z-index: 8888;
+    display: flex; flex-direction: column; gap: 10px;
+    pointer-events: none;
+  }
+  .toast {
+    background: var(--surface);
+    border-radius: var(--radius-sm);
+    padding: 14px 18px;
+    box-shadow: var(--shadow-lg);
+    display: flex; align-items: center; gap: 12px;
+    min-width: 280px; max-width: 340px;
+    border-left: 4px solid var(--green-bright);
+    pointer-events: all;
+    transform: translateX(120%);
+    opacity: 0;
+    transition: transform 0.4s cubic-bezier(0.34,1.56,0.64,1), opacity 0.3s ease;
+  }
+  .toast.in { transform: translateX(0); opacity: 1; }
+  .toast.out { transform: translateX(120%); opacity: 0; }
+  .toast-danger { border-left-color: var(--red); }
+  .toast-warning { border-left-color: var(--amber); }
+  .toast-info { border-left-color: var(--blue); }
+  .toast-icon { font-size: 22px; flex-shrink: 0; }
+  .toast-text { flex: 1; }
+  .toast-title { font-size: 13px; font-weight: 700; color: var(--text-primary); }
+  .toast-msg { font-size: 12px; color: var(--text-secondary); margin-top: 2px; line-height: 1.4; }
+
+  /* GPS Permission Screen */
+  #gps-screen {
+    position: fixed; inset: 0; z-index: 9990;
+    background: linear-gradient(160deg, #0d4a2e 0%, #1a6b3c 50%, #15803d 100%);
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+  }
+  .gps-card {
+    background: rgba(255,255,255,0.96);
+    border-radius: var(--radius-lg);
+    padding: 40px 32px;
+    max-width: 360px; width: 100%;
+    text-align: center;
+    box-shadow: 0 32px 80px rgba(0,0,0,0.35);
+  }
+  .gps-icon-ring {
+    width: 90px; height: 90px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #dcfce7, #bbf7d0);
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 24px;
+    animation: pulse-ring 2s infinite;
+    font-size: 40px;
+  }
+  @keyframes pulse-ring {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0.4); }
+    50% { box-shadow: 0 0 0 16px rgba(34,197,94,0); }
+  }
+  .gps-title { font-family: 'Kanit', sans-serif; font-size: 22px; font-weight: 700; color: var(--text-primary); margin-bottom: 12px; }
+  .gps-desc { font-size: 15px; color: var(--text-secondary); line-height: 1.6; margin-bottom: 20px; }
+  .gps-hint {
+    background: var(--blue-light); border: 1px solid #bfdbfe;
+    border-radius: var(--radius-sm); padding: 14px 16px;
+    font-size: 13px; color: #1d4ed8; text-align: left;
+    margin-bottom: 20px; line-height: 1.6;
+  }
+  .gps-waiting {
+    display: flex; align-items: center; gap: 8px;
+    justify-content: center; color: var(--green-mid);
+    font-weight: 600; font-size: 14px;
+    background: var(--green-light); border-radius: 999px;
+    padding: 10px 20px; margin-bottom: 12px;
+  }
+  .dot-pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--green-mid); animation: dot-pulse 1.2s infinite; }
+  @keyframes dot-pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.4;transform:scale(0.7)} }
+  .btn-skip {
+    background: none; border: none; color: var(--text-secondary);
+    cursor: pointer; font-size: 13px; text-decoration: underline;
+    font-family: 'Sarabun', sans-serif; padding: 4px;
+  }
+
+  /* App Header */
+  #app-header {
+    background: linear-gradient(90deg, var(--green-deep) 0%, var(--green-mid) 100%);
+    padding: 0 16px;
+    position: sticky; top: 0; z-index: 100;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.15);
+  }
+  .header-inner {
+    max-width: 900px; margin: 0 auto;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 60px; gap: 12px;
+  }
+  .header-logo { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+  .logo-icon { font-size: 26px; }
+  .logo-text { font-family: 'Kanit', sans-serif; font-size: 17px; font-weight: 700; color: white; line-height: 1.1; }
+  .logo-sub { font-size: 10px; color: rgba(255,255,255,0.65); font-weight: 400; }
+  
+  .search-wrap { flex: 1; max-width: 340px; position: relative; }
+  .search-input {
+    width: 100%;
+    background: rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 999px;
+    padding: 9px 16px 9px 40px;
+    color: white; font-family: 'Sarabun', sans-serif; font-size: 14px;
+    outline: none; transition: background 0.2s, border 0.2s;
+  }
+  .search-input::placeholder { color: rgba(255,255,255,0.5); }
+  .search-input:focus { background: rgba(255,255,255,0.2); border-color: rgba(255,255,255,0.5); }
+  .search-icon { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); font-size: 15px; opacity: 0.6; color: white; pointer-events: none; }
+  .btn-search { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: white; border: none; border-radius: 999px; padding: 6px 14px; font-family: 'Sarabun', sans-serif; font-size: 13px; font-weight: 600; color: var(--green-mid); cursor: pointer; }
+
+  .header-actions { display: flex; gap: 8px; align-items: center; }
+  .btn-gps {
+    background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 999px; padding: 8px 14px;
+    color: white; cursor: pointer; font-family: 'Sarabun', sans-serif;
+    font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 6px;
+    transition: background 0.2s;
+  }
+  .btn-gps:hover { background: rgba(255,255,255,0.25); }
+  .btn-notify {
+    background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 50%; width: 38px; height: 38px;
+    color: white; cursor: pointer; font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+    position: relative; transition: background 0.2s;
+  }
+  .btn-notify:hover { background: rgba(255,255,255,0.25); }
+  .notify-badge {
+    position: absolute; top: -2px; right: -2px;
+    background: var(--red); color: white; font-size: 9px; font-weight: 700;
+    width: 16px; height: 16px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    border: 2px solid var(--green-mid);
+  }
+
+  /* Main content */
+  #main {
+    display: none;
+    max-width: 900px; margin: 0 auto;
+    padding: 16px;
+    flex-direction: column; gap: 14px;
+  }
+  #main.visible { display: flex; }
+
+  /* Location bar */
+  .location-bar {
+    background: var(--surface); border-radius: var(--radius);
+    padding: 12px 18px;
+    display: flex; align-items: center; justify-content: space-between;
+    box-shadow: var(--shadow-sm);
+    border: 1px solid var(--border);
+  }
+  .location-info { display: flex; align-items: center; gap: 10px; }
+  .location-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--green-bright);
+    box-shadow: 0 0 0 3px rgba(34,197,94,0.2);
+    animation: live-pulse 2s infinite;
+  }
+  @keyframes live-pulse { 0%,100%{box-shadow:0 0 0 3px rgba(34,197,94,0.2)} 50%{box-shadow:0 0 0 7px rgba(34,197,94,0)} }
+  .location-name { font-weight: 600; font-size: 15px; color: var(--text-primary); }
+  .location-time { font-size: 12px; color: var(--text-secondary); }
+  .loading-spinner { width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--green-mid); border-radius: 50%; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* === HERO WEATHER CARD === */
+  .weather-hero {
+    background: linear-gradient(145deg, #0d4a2e 0%, #166534 40%, #15803d 100%);
+    border-radius: var(--radius-lg);
+    padding: 24px;
+    position: relative; overflow: hidden;
+    color: white;
+    box-shadow: 0 8px 32px rgba(13,74,46,0.35);
+  }
+  .weather-hero::before {
+    content: '';
+    position: absolute; right: -40px; top: -40px;
+    width: 220px; height: 220px; border-radius: 50%;
+    background: rgba(255,255,255,0.04);
+  }
+  .weather-hero::after {
+    content: '';
+    position: absolute; right: 20px; bottom: -60px;
+    width: 160px; height: 160px; border-radius: 50%;
+    background: rgba(255,255,255,0.03);
+  }
+  .hero-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; position: relative; z-index: 1; }
+  .hero-location { font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 7px; opacity: 0.95; }
+  .hero-update { font-size: 11px; opacity: 0.55; background: rgba(255,255,255,0.1); padding: 4px 10px; border-radius: 999px; }
+  
+  .hero-main { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 24px; position: relative; z-index: 1; }
+  .hero-temp { font-family: 'Kanit', sans-serif; font-size: 72px; font-weight: 700; line-height: 1; letter-spacing: -3px; }
+  .hero-temp-unit { font-size: 28px; opacity: 0.7; margin-left: 2px; vertical-align: super; font-weight: 400; }
+  .hero-right { flex: 1; }
+  .hero-weather-icon { font-size: 52px; line-height: 1; margin-bottom: 4px; }
+  .hero-weather-text { font-size: 16px; font-weight: 500; opacity: 0.9; }
+  .hero-feelslike { font-size: 12px; opacity: 0.6; margin-top: 2px; }
+
+  .hero-stats {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 0;
+    border-top: 1px solid rgba(255,255,255,0.15);
+    padding-top: 18px;
+    position: relative; z-index: 1;
+  }
+  .hero-stat {
+    text-align: center; padding: 6px 0;
+    border-right: 1px solid rgba(255,255,255,0.1);
+  }
+  .hero-stat:last-child { border-right: none; }
+  .hero-stat-label { font-size: 11px; opacity: 0.6; margin-bottom: 4px; }
+  .hero-stat-icon { font-size: 16px; margin-bottom: 2px; }
+  .hero-stat-value { font-size: 17px; font-weight: 700; }
+  .hero-stat-unit { font-size: 11px; opacity: 0.65; }
+
+  /* Rain chance bar in hero */
+  .rain-bar-wrap { margin-top: 16px; position: relative; z-index: 1; }
+  .rain-bar-label { display: flex; justify-content: space-between; font-size: 12px; opacity: 0.7; margin-bottom: 6px; }
+  .rain-bar-track { height: 6px; background: rgba(255,255,255,0.15); border-radius: 999px; overflow: hidden; }
+  .rain-bar-fill { height: 100%; border-radius: 999px; transition: width 1s ease; background: linear-gradient(90deg, #93c5fd, #3b82f6); }
+
+  /* Alert Banner */
+  .alert-banner {
+    border-radius: var(--radius);
+    padding: 14px 18px;
+    display: flex; align-items: center; gap: 14px;
+    cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s;
+    border: 1px solid transparent;
+  }
+  .alert-banner:hover { transform: translateY(-1px); box-shadow: var(--shadow-md); }
+  .alert-banner.level-danger { background: #fff1f2; border-color: #fecaca; }
+  .alert-banner.level-warning { background: #fffbeb; border-color: #fde68a; }
+  .alert-banner.level-info { background: var(--blue-light); border-color: #bfdbfe; }
+  .alert-banner.level-success { background: var(--green-light); border-color: #86efac; }
+  .banner-icon { font-size: 26px; flex-shrink: 0; }
+  .banner-content { flex: 1; }
+  .banner-title { font-weight: 700; font-size: 15px; margin-bottom: 2px; }
+  .banner-desc { font-size: 13px; color: var(--text-secondary); line-height: 1.4; }
+  .banner-arrow { font-size: 18px; color: var(--text-secondary); flex-shrink: 0; }
+  .level-danger .banner-title { color: #b91c1c; }
+  .level-warning .banner-title { color: #92400e; }
+  .level-info .banner-title { color: #1d4ed8; }
+  .level-success .banner-title { color: #15803d; }
+
+  /* Two-col grid */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 640px) { .two-col { grid-template-columns: 1fr; } }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: var(--shadow-sm);
+    border: 1px solid var(--border);
+  }
+  .card-title {
+    font-family: 'Kanit', sans-serif;
+    font-size: 15px; font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 16px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card-icon { font-size: 18px; }
+
+  /* Map card */
+  .map-card { padding: 16px; }
+  .map-hint {
+    font-size: 11px; color: var(--text-secondary);
+    text-align: center; margin-top: 8px;
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+  }
+  #map-container {
+    height: 240px; border-radius: var(--radius-sm);
+    overflow: hidden; border: 1px solid var(--border);
+  }
+
+  /* Agri Checklist */
+  .agri-grid { display: flex; flex-direction: column; gap: 10px; }
+  .agri-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 14px; border-radius: var(--radius-sm);
+    border: 1px solid var(--border); background: #fafafa;
+    transition: background 0.2s;
+  }
+  .agri-item:hover { background: var(--green-pale); }
+  .agri-check { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+  .agri-ok .agri-check { background: #dcfce7; }
+  .agri-warn .agri-check { background: #fef3c7; }
+  .agri-bad .agri-check { background: #fee2e2; }
+  .agri-label { font-size: 14px; font-weight: 500; flex: 1; color: var(--text-primary); }
+  .agri-val { font-size: 12px; font-weight: 600; border-radius: 8px; padding: 3px 9px; }
+  .agri-ok .agri-val { background: #dcfce7; color: #15803d; }
+  .agri-warn .agri-val { background: #fef3c7; color: #92400e; }
+  .agri-bad .agri-val { background: #fee2e2; color: #b91c1c; }
+
+  /* Hourly Forecast */
+  .hourly-scroll { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
+  .hourly-scroll::-webkit-scrollbar { display: none; }
+  .hour-item {
+    flex-shrink: 0; display: flex; flex-direction: column;
+    align-items: center; gap: 6px;
+    padding: 12px 14px; border-radius: var(--radius-sm);
+    background: #f9fafb; border: 1px solid var(--border);
+    min-width: 78px; cursor: default;
+    transition: background 0.2s, border-color 0.2s;
+  }
+  .hour-item.now { background: linear-gradient(145deg, #dcfce7, #bbf7d0); border-color: #86efac; }
+  .hour-item.rain-alert { background: #eff6ff; border-color: #93c5fd; }
+  .hour-label { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+  .hour-item.now .hour-label { color: var(--green-deep); }
+  .hour-icon { font-size: 26px; line-height: 1; }
+  .hour-temp { font-size: 16px; font-weight: 700; color: var(--text-primary); }
+  .hour-rain { font-size: 11px; font-weight: 600; border-radius: 8px; padding: 2px 7px; }
+  .rain-low { background: #f3f4f6; color: var(--text-secondary); }
+  .rain-med { background: #dbeafe; color: #1d4ed8; }
+  .rain-high { background: #bfdbfe; color: #1d4ed8; font-weight: 700; }
+
+  /* 7-Day */
+  .day-row {
+    display: flex; align-items: center;
+    padding: 12px 4px; border-bottom: 1px solid #f3f4f6;
+    gap: 10px; transition: background 0.15s; border-radius: var(--radius-sm);
+  }
+  .day-row:last-child { border-bottom: none; }
+  .day-row:hover { background: #fafafa; }
+  .day-name { width: 60px; font-weight: 600; font-size: 14px; color: var(--text-primary); }
+  .day-date { font-size: 11px; color: var(--text-secondary); }
+  .day-icon { font-size: 24px; width: 32px; text-align: center; }
+  .day-desc { flex: 1; font-size: 13px; color: var(--text-secondary); }
+  .day-rain { width: 50px; text-align: center; font-size: 13px; font-weight: 600; border-radius: 8px; padding: 3px 0; }
+  .day-temps { width: 70px; text-align: right; white-space: nowrap; }
+  .day-max { font-size: 16px; font-weight: 700; color: var(--text-primary); }
+  .day-min { font-size: 13px; color: var(--text-secondary); margin-left: 4px; }
+
+  /* Wind compass mini */
+  .stat-mini-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .stat-mini {
+    background: #fafafa; border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 14px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .stat-mini-label { font-size: 11px; color: var(--text-secondary); display: flex; align-items: center; gap: 5px; }
+  .stat-mini-value { font-size: 22px; font-weight: 700; color: var(--text-primary); line-height: 1; }
+  .stat-mini-unit { font-size: 12px; color: var(--text-secondary); font-weight: 400; }
+  .stat-mini-bar { height: 4px; border-radius: 999px; background: #e5e7eb; overflow: hidden; }
+  .stat-mini-bar-fill { height: 100%; border-radius: 999px; transition: width 1s ease; }
+
+  /* Footer */
+  .footer { text-align: center; padding: 16px; font-size: 11px; color: var(--text-secondary); }
+
+  /* Error card */
+  .error-card {
+    background: var(--red-light); border: 1px solid #fca5a5;
+    border-radius: var(--radius); padding: 16px 20px;
+    display: flex; align-items: center; gap: 12px;
+    color: #b91c1c; font-size: 14px;
+  }
+  .error-icon { font-size: 20px; flex-shrink: 0; }
+
+  /* Responsive tweaks */
+  @media (max-width: 500px) {
+    .hero-temp { font-size: 56px; }
+    .hero-stats { grid-template-columns: repeat(2, 1fr); }
+    .hero-stat:nth-child(2) { border-right: none; }
+    .hero-stat:nth-child(3) { border-right: 1px solid rgba(255,255,255,0.1); border-top: 1px solid rgba(255,255,255,0.1); }
+    .hero-stat:nth-child(4) { border-top: 1px solid rgba(255,255,255,0.1); }
+    .header-actions .btn-gps span { display: none; }
+    #main { padding: 12px; gap: 12px; }
+  }
+
+  /* Skeleton loading */
+  .skeleton { background: linear-gradient(90deg, #e5e7eb 25%, #f3f4f6 50%, #e5e7eb 75%); background-size: 200% 100%; animation: skeleton-load 1.4s infinite; border-radius: 8px; }
+  @keyframes skeleton-load { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+
+  /* Smooth fade-in for content sections */
+  .fade-in { animation: fadeIn 0.5s ease forwards; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+
+  .leaflet-container { font-family: 'Sarabun', sans-serif !important; }
+</style>
+</head>
+<body>
+
+<!-- GPS Permission Screen -->
+<div id="gps-screen">
+  <div class="gps-card">
+    <div class="gps-icon-ring">📍</div>
+    <div class="gps-title">ขอเข้าถึงตำแหน่งของคุณ</div>
+    <div class="gps-desc">เพื่อพยากรณ์อากาศที่<br><strong>แม่นยำสูง ตรงกับแปลงเกษตรของคุณ</strong></div>
+    <div class="gps-hint">
+      💡 <strong>วิธีอนุญาต:</strong> กด <strong>"Allow / อนุญาต"</strong> ที่ป๊อปอัปด้านบน เพื่อรับข้อมูลสภาพอากาศที่ถูกต้อง
+    </div>
+    <div class="gps-waiting">
+      <div class="dot-pulse"></div>
+      รอการอนุญาต GPS...
+    </div>
+    <button class="btn-skip" onclick="skipGPS()">ข้ามขั้นตอนนี้ (ใช้อุดรธานีเป็นค่าเริ่มต้น)</button>
+  </div>
+</div>
+
+<!-- Alert Popup -->
+<div id="alert-overlay">
+  <div id="alert-box">
+    <div class="alert-header" id="alert-header">
+      <div class="alert-icon-wrap" id="alert-icon-wrap"></div>
+      <div>
+        <div class="alert-title" id="alert-title"></div>
+        <div class="alert-subtitle" id="alert-subtitle"></div>
+      </div>
+    </div>
+    <div class="alert-body">
+      <div class="alert-items" id="alert-items"></div>
+    </div>
+    <div class="alert-actions">
+      <button class="btn-alert-primary" onclick="closeAlert()">✅ รับทราบ</button>
+      <button class="btn-alert-secondary" onclick="closeAlert()">ปิด</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast Container -->
+<div id="toast-container"></div>
+
+<!-- App Header -->
+<div id="app-header" style="display:none;">
+  <div class="header-inner">
+    <div class="header-logo">
+      <div class="logo-icon">🌾</div>
+      <div class="logo-text">เกษตรพยากรณ์<br><span class="logo-sub">Smart Weather for Farmers</span></div>
+    </div>
+    <div class="search-wrap">
+      <span class="search-icon">🔍</span>
+      <input type="text" class="search-input" id="search-input" placeholder="ค้นหาอำเภอ, จังหวัด..." autocomplete="off">
+      <button class="btn-search" onclick="doSearch()">ค้นหา</button>
+    </div>
+    <div class="header-actions">
+      <button class="btn-gps" onclick="requestGPS()">📍 <span>GPS</span></button>
+      <button class="btn-notify" id="btn-notify" onclick="showAlertManual()">
+        🔔
+        <span class="notify-badge" id="notify-badge" style="display:none;">!</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Main Content -->
+<div id="main">
+
+  <!-- Location Bar -->
+  <div class="location-bar fade-in" id="location-bar">
+    <div class="location-info">
+      <div class="location-dot"></div>
+      <div>
+        <div class="location-name" id="loc-name">กำลังโหลด...</div>
+        <div class="location-time" id="loc-time"></div>
+      </div>
+    </div>
+    <div class="loading-spinner" id="loading-spin"></div>
+  </div>
+
+  <!-- Error Banner -->
+  <div class="error-card fade-in" id="error-card" style="display:none;">
+    <div class="error-icon">⚠️</div>
+    <div id="error-msg">เกิดข้อผิดพลาด</div>
+  </div>
+
+  <!-- Alert Banner (clickable) -->
+  <div class="alert-banner fade-in" id="main-alert" style="display:none;" onclick="showAlertManual()">
+    <div class="banner-icon" id="banner-icon"></div>
+    <div class="banner-content">
+      <div class="banner-title" id="banner-title"></div>
+      <div class="banner-desc" id="banner-desc"></div>
+    </div>
+    <div class="banner-arrow">›</div>
+  </div>
+
+  <!-- Hero Weather Card -->
+  <div class="weather-hero fade-in" id="hero-card" style="display:none;">
+    <div class="hero-top">
+      <div>
+        <div class="hero-location" id="hero-loc-name">—</div>
+        <div class="hero-date" id="hero-date" style="font-size: 14px; opacity: 0.9; margin-top: 4px; font-weight: 500;">—</div>
+      </div>
+      <div class="hero-update" id="hero-time">—</div>
+    </div>
+    <div class="hero-main">
+      <div>
+        <div class="hero-temp" id="hero-temp">—</div>
+      </div>
+      <div class="hero-right">
+        <div class="hero-weather-icon" id="hero-icon">☁️</div>
+        <div class="hero-weather-text" id="hero-text">—</div>
+        <div class="hero-feelslike" id="hero-feelslike">—</div>
+      </div>
+    </div>
+    <div class="rain-bar-wrap">
+      <div class="rain-bar-label">
+        <span>☔ โอกาสฝนวันนี้</span>
+        <span id="hero-rainpct">—</span>
+      </div>
+      <div class="rain-bar-track">
+        <div class="rain-bar-fill" id="rain-bar" style="width:0%"></div>
+      </div>
+      <div id="hero-sunrise-sunset" style="text-align:right;font-size:11px;opacity:0.6;margin-top:6px;"></div>
+    </div>
+    <div class="hero-stats">
+      <div class="hero-stat">
+        <div class="hero-stat-icon">💧</div>
+        <div class="hero-stat-label">ความชื้น</div>
+        <div class="hero-stat-value" id="hs-humid">—</div>
+        <div class="hero-stat-unit">%</div>
+      </div>
+      <div class="hero-stat">
+        <div class="hero-stat-icon">💨</div>
+        <div class="hero-stat-label">ลม</div>
+        <div class="hero-stat-value" id="hs-wind">—</div>
+        <div class="hero-stat-unit">กม./ชม.</div>
+      </div>
+      <div class="hero-stat">
+        <div class="hero-stat-icon">🌡️</div>
+        <div class="hero-stat-label">สูง/ต่ำ</div>
+        <div class="hero-stat-value" id="hs-hilo" style="font-size:13px; margin-top:2px;">—</div>
+      </div>
+      <div class="hero-stat">
+        <div class="hero-stat-icon">🌧️</div>
+        <div class="hero-stat-label">ฝน(วันนี้)</div>
+        <div class="hero-stat-value" id="hs-rain">—</div>
+        <div class="hero-stat-unit">มม.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rain Quick Answer (ใหม่) -->
+  <div class="two-col fade-in" id="rain-answer-section" style="display:none; margin-bottom: 14px;">
+    <div class="card" id="card-today" style="padding: 16px;">
+      <div class="card-title" style="margin-bottom: 4px; font-size: 13px; color: inherit; opacity: 0.8;"><span class="card-icon">🎯</span> สรุปสภาพอากาศ: วันนี้</div>
+      <div id="rain-today-status" style="font-size: 22px; font-weight: 700; color: inherit;">—</div>
+      <div id="temp-today-status" style="font-size: 14px; font-weight: 600; color: inherit; margin-top: 6px;">—</div>
+      <div id="rain-today-desc" style="font-size: 13px; color: inherit; opacity: 0.9; margin-top: 2px;">—</div>
+    </div>
+    <div class="card" id="card-tomorrow" style="padding: 16px;">
+      <div class="card-title" style="margin-bottom: 4px; font-size: 13px; color: inherit; opacity: 0.8;"><span class="card-icon">📅</span> สรุปสภาพอากาศ: พรุ่งนี้</div>
+      <div id="rain-tomorrow-status" style="font-size: 22px; font-weight: 700; color: inherit;">—</div>
+      <div id="temp-tomorrow-status" style="font-size: 14px; font-weight: 600; color: inherit; margin-top: 6px;">—</div>
+      <div id="rain-tomorrow-desc" style="font-size: 13px; color: inherit; opacity: 0.9; margin-top: 2px;">—</div>
+    </div>
+  </div>
+
+  <!-- Agri + Map -->
+  <div class="two-col fade-in">
+    <!-- Agri Checklist -->
+    <div class="card" id="agri-card" style="display:none;">
+      <div class="card-title"><span class="card-icon">🌱</span> รายการตรวจสภาพอากาศเกษตร</div>
+      <div class="agri-grid" id="agri-grid"></div>
+    </div>
+
+    <!-- Map -->
+    <div class="card map-card">
+      <div class="card-title"><span class="card-icon">🗺️</span> แผนที่ — จิ้มปักหมุดดูพื้นที่อื่น</div>
+      <div id="map-container"></div>
+      <div class="map-hint">👆 แตะหรือคลิกบนแผนที่เพื่อเลือกตำแหน่ง</div>
+    </div>
+  </div>
+
+  <!-- Hourly -->
+  <div class="card fade-in" id="hourly-card" style="display:none;">
+    <div class="card-title"><span class="card-icon">🕐</span> พยากรณ์รายชั่วโมง — รู้เลยว่าฝนตกตอนไหน</div>
+    <div class="hourly-scroll" id="hourly-scroll"></div>
+  </div>
+
+  <!-- Extra Stats -->
+  <div class="two-col fade-in" id="extra-stats" style="display:none;">
+    <div class="card">
+      <div class="card-title"><span class="card-icon">📊</span> สถิติวันนี้</div>
+      <div class="stat-mini-grid" id="stat-grid"></div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="card-icon">🌾</span> คำแนะนำการเกษตร</div>
+      <div id="advice-block" style="font-size:14px; line-height:1.8; color:var(--text-secondary);"></div>
+    </div>
+  </div>
+
+  <!-- 7-Day -->
+  <div class="card fade-in" id="daily-card" style="display:none;">
+    <div class="card-title"><span class="card-icon">📅</span> พยากรณ์ 7 วันข้างหน้า</div>
+    <div id="daily-list"></div>
+  </div>
+
+  <div class="footer">
+    <div id="datasource-badge" style="margin-bottom:6px;font-size:12px;color:var(--green-mid);font-weight:600;">📡 กำลังโหลดข้อมูล...</div>
+    ข้อมูลสภาพอากาศจาก Open-Meteo API (Forecast + Air Quality + Ensemble 9-Models) · แผนที่จาก OpenStreetMap<br>
+    <span style="color:#9ca3af;">🆓 ฟรี 100% — ไม่ต้องใช้ API Key · อัปเดตทุก 1 ชั่วโมง</span>
+  </div>
+</div>
+
+<script>
+// ==========================================
+// APP STATE
+// ==========================================
+const state = {
+  coords: { lat: 17.4138, lon: 102.7872 },
+  weather: null,
+  airQuality: null,
+  ensemble: null,
+  locationName: 'อุดรธานี',
+  loading: false,
+  alertShown: false,
+  alertData: null,
+  alertHistory: [],
+  lastFetch: null
+};
+
+let mapInstance = null, markerInstance = null, mapReady = false;
+
+// ==========================================
+// WEATHER CODE MAPPINGS
+// ==========================================
+const WMO = {
+  0:  { icon: '☀️', text: 'ท้องฟ้าแจ่มใส', short: 'แจ่มใส' },
+  1:  { icon: '🌤️', text: 'เมฆบางส่วน', short: 'เมฆบางส่วน' },
+  2:  { icon: '⛅', text: 'มีเมฆบางส่วน', short: 'มีเมฆ' },
+  3:  { icon: '☁️', text: 'มีเมฆมาก', short: 'เมฆมาก' },
+  45: { icon: '🌫️', text: 'มีหมอก', short: 'มีหมอก' },
+  48: { icon: '🌫️', text: 'หมอกน้ำแข็ง', short: 'มีหมอก' },
+  51: { icon: '🌦️', text: 'ฝนปรอยๆ เบา', short: 'ฝนปรอย' },
+  53: { icon: '🌦️', text: 'ฝนปรอยๆ', short: 'ฝนปรอย' },
+  55: { icon: '🌧️', text: 'ฝนปรอยๆ หนัก', short: 'ฝนปรอยหนัก' },
+  61: { icon: '🌧️', text: 'ฝนตกเบา', short: 'ฝนเบา' },
+  63: { icon: '🌧️', text: 'ฝนตก', short: 'ฝนตก' },
+  65: { icon: '🌧️', text: 'ฝนตกหนัก', short: 'ฝนหนัก' },
+  80: { icon: '🌦️', text: 'ฝนตกเป็นช่วงๆ', short: 'ฝนช่วงๆ' },
+  81: { icon: '🌧️', text: 'ฝนตกปานกลาง', short: 'ฝนปานกลาง' },
+  82: { icon: '⛈️', text: 'ฝนตกหนักมาก', short: 'ฝนหนักมาก' },
+  95: { icon: '⛈️', text: 'พายุฝนฟ้าคะนอง', short: 'พายุ' },
+  96: { icon: '⛈️', text: 'พายุฝนลูกเห็บ', short: 'พายุลูกเห็บ' },
+  99: { icon: '🌩️', text: 'พายุฝนลูกเห็บหนัก', short: 'พายุรุนแรง' }
+};
+
+function wmo(code) {
+  if (code === null || code === undefined) return WMO[0];
+  code = Number(code);
+  // Exact match first
+  if (WMO[code]) return WMO[code];
+  // Range fallback
+  if (code >= 95) return WMO[95];
+  if (code >= 80) return WMO[80];
+  if (code >= 61) return WMO[63];
+  if (code >= 51) return WMO[51];
+  if (code >= 45) return WMO[45];
+  if (code >= 3)  return WMO[3];
+  if (code >= 1)  return WMO[1];
+  return WMO[0];
+}
+
+// ==========================================
+// GPS / LOCATION
+// ==========================================
+function requestGPS() {
+  if (!navigator.geolocation) { showToast('ไม่รองรับ GPS', 'อุปกรณ์นี้ไม่รองรับ GPS', 'warning'); return; }
+  showToast('กำลังขอตำแหน่ง', 'กำลังค้นหาพิกัดของคุณ...', 'info');
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      fetchWeather(pos.coords.latitude, pos.coords.longitude, 'ตำแหน่งปัจจุบันของคุณ');
+    },
+    err => showToast('ไม่ได้รับอนุญาต GPS', 'ไม่สามารถดึงตำแหน่งได้', 'warning'),
+    { timeout: 15000, enableHighAccuracy: true }
+  );
+}
+
+function skipGPS() {
+  document.getElementById('gps-screen').style.display = 'none';
+  document.getElementById('app-header').style.display = '';
+  document.getElementById('main').classList.add('visible');
+  fetchWeather(17.4138, 102.7872, 'อุดรธานี (ค่าเริ่มต้น)');
+}
+
+// ==========================================
+// MULTI-API FETCH  (ฟรี 100% ไม่ต้องใช้ Key)
+// API 1: Open-Meteo Forecast  — หลัก, อัปเดตทุก 1 ชม., 1–11 km resolution
+// API 2: Open-Meteo Air Quality — PM2.5, PM10, CO, O₃ เรียลไทม์
+// API 3: Open-Meteo Ensemble   — รวม 9 โมเดลโลก เพิ่มความแม่นยำฝน
+// ==========================================
+async function fetchWeather(lat, lon, name = null) {
+  state.loading = true;
+  setLoading(true);
+  hideError();
+
+  try {
+    // --- 1. Reverse geocode (Nominatim OSM — ฟรี) ---
+    let locName = name;
+    if (!locName) {
+      try {
+        const r = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=10&accept-language=th`,
+          { headers: { 'Accept-Language': 'th' } }
+        );
+        const d = await r.json();
+        const a = d.address || {};
+        locName = a.village || a.suburb || a.town || a.city || a.county || a.province || `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+        if (a.province && !locName.includes(a.province)) locName += ', ' + a.province;
+      } catch { locName = `${lat.toFixed(4)}, ${lon.toFixed(4)}`; }
+    }
+
+    // --- 2. สร้าง URL ทั้ง 3 API ---
+    // API 1: Open-Meteo Forecast (ใช้โมเดล BEST_MATCH — เลือกโมเดลแม่นที่สุดอัตโนมัติตามพิกัด)
+    const urlForecast = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+      `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,` +
+      `weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,` +
+      `surface_pressure,cloud_cover,visibility,uv_index,is_day` +
+      `&hourly=temperature_2m,relative_humidity_2m,dew_point_2m,precipitation_probability,` +
+      `precipitation,weather_code,wind_speed_10m,wind_gusts_10m,uv_index,` +
+      `cloud_cover,visibility,soil_temperature_0cm,soil_moisture_0_to_1cm` +
+      `&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,` +
+      `precipitation_sum,precipitation_probability_max,precipitation_hours,` +
+      `wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,` +
+      `uv_index_max,sunrise,sunset,sunshine_duration` +
+      `&timezone=auto&forecast_days=8&models=best_match`;
+
+    // API 2: Open-Meteo Air Quality (CAMS European + Global — อัปเดตทุก 1 ชม.)
+    const urlAirQ = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}` +
+      `&current=pm10,pm2_5,carbon_monoxide,ozone,dust,european_aqi,us_aqi` +
+      `&hourly=pm2_5,pm10,ozone,european_aqi` +
+      `&timezone=auto`;
+
+    // API 3: Open-Meteo Ensemble (รวม 9 โมเดล: GFS, ECMWF, ICON, CMA ฯลฯ)
+    // ใช้ดึง precipitation probability เพิ่มเติมเพื่อ cross-validate กับ API 1
+    const urlEnsemble = `https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${lat}&longitude=${lon}` +
+      `&hourly=precipitation_probability,precipitation&daily=precipitation_sum` +
+      `&timezone=auto&forecast_days=7`;
+
+    // --- 3. ดึงข้อมูลพร้อมกัน 3 API (parallel) ---
+    const [resForecast, resAirQ, resEnsemble] = await Promise.allSettled([
+      fetch(urlForecast),
+      fetch(urlAirQ),
+      fetch(urlEnsemble)
+    ]);
+
+    // API 1 ต้องสำเร็จ (บังคับ)
+    if (resForecast.status === 'rejected' || !resForecast.value.ok) {
+      throw new Error('ไม่สามารถดึงข้อมูลสภาพอากาศได้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต');
+    }
+    const dataForecast = await resForecast.value.json();
+
+    // API 2 Air Quality (optional — ถ้าล้มเหลวใช้ค่าเริ่มต้น)
+    let dataAirQ = null;
+    try {
+      if (resAirQ.status === 'fulfilled' && resAirQ.value.ok) {
+        dataAirQ = await resAirQ.value.json();
+      }
+    } catch { dataAirQ = null; }
+
+    // API 3 Ensemble (optional — ใช้เพิ่มความแม่นยำพยากรณ์ฝน)
+    let dataEnsemble = null;
+    try {
+      if (resEnsemble.status === 'fulfilled' && resEnsemble.value.ok) {
+        dataEnsemble = await resEnsemble.value.json();
+      }
+    } catch { dataEnsemble = null; }
+
+    // --- 4. Merge & cross-validate ข้อมูล ---
+    // ถ้า Ensemble มีข้อมูล ใช้ค่าเฉลี่ยระหว่าง Forecast + Ensemble เพื่อความแม่นยำสูงสุด
+    if (dataEnsemble && dataEnsemble.daily && dataEnsemble.daily.precipitation_sum) {
+      const ensRain = dataEnsemble.daily.precipitation_sum;
+      const fcRain = dataForecast.daily.precipitation_sum || [];
+      // ถ่วงน้ำหนัก: Ensemble 40% + Forecast 60%
+      dataForecast.daily.precipitation_sum = fcRain.map((v, i) => {
+        const e = ensRain[i];
+        if (v == null && e == null) return 0;
+        if (v == null) return e;
+        if (e == null) return v;
+        return parseFloat((v * 0.6 + e * 0.4).toFixed(2));
+      });
+    }
+
+    // --- 5. บันทึก state ---
+    state.weather = dataForecast;
+    state.airQuality = dataAirQ;
+    state.ensemble = dataEnsemble;
+    state.coords = { lat, lon };
+    state.locationName = locName;
+    state.lastFetch = new Date();
+
+    updateUI();
+    updateMap(lat, lon);
+    checkAlerts(dataForecast, locName, dataAirQ);
+    updateDataSourceBadge(dataAirQ, dataEnsemble);
+
+  } catch (err) {
+    showError(err.message || 'ไม่สามารถโหลดข้อมูลได้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต');
+  } finally {
+    state.loading = false;
+    setLoading(false);
+  }
+}
+
+// แสดง badge แหล่งข้อมูลที่ใช้งานจริง
+function updateDataSourceBadge(airQ, ensemble) {
+  const sources = ['Open-Meteo Forecast ✓'];
+  if (airQ) sources.push('Air Quality ✓');
+  if (ensemble) sources.push('Ensemble 9-Models ✓');
+  const el = document.getElementById('datasource-badge');
+  if (el) el.textContent = '📡 ' + sources.join(' · ');
+}
+
+// ==========================================
+// SEARCH
+// ==========================================
+async function doSearch() {
+  const q = document.getElementById('search-input').value.trim();
+  if (!q) return;
+  setLoading(true);
+  try {
+    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1&language=th`);
+    const d = await r.json();
+    if (d.results && d.results.length > 0) {
+      const { latitude, longitude, name, admin1 } = d.results[0];
+      const full = `${name}${admin1 && name !== admin1 ? ', ' + admin1 : ''}`;
+      fetchWeather(latitude, longitude, full);
+      document.getElementById('search-input').value = '';
+    } else {
+      showToast('ไม่พบสถานที่', `ไม่พบ "${q}" ลองพิมพ์ชื่อจังหวัดหรืออำเภอ`, 'warning');
+      setLoading(false);
+    }
+  } catch {
+    showToast('ข้อผิดพลาด', 'ไม่สามารถค้นหาได้ขณะนี้', 'danger');
+    setLoading(false);
+  }
+}
+
+// ==========================================
+// UPDATE UI
+// ==========================================
+function updateUI() {
+  const d = state.weather;
+  const c = d.current;
+  const daily = d.daily;
+  const now = new Date();
+
+  // Show all sections
+  ['hero-card','rain-answer-section','agri-card','hourly-card','daily-card','extra-stats'].forEach(id => {
+    document.getElementById(id).style.display = '';
+  });
+
+  // Location bar
+  document.getElementById('loc-name').textContent = state.locationName;
+  document.getElementById('loc-time').textContent = 'อัปเดต: ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+
+  // Hero
+  const wi = wmo(c.weather_code);
+  document.getElementById('hero-loc-name').textContent = '📍 ' + state.locationName;
+  
+  const dateOpts = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+  document.getElementById('hero-date').textContent = now.toLocaleDateString('th-TH', dateOpts);
+  document.getElementById('hero-time').textContent = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.';
+  
+  document.getElementById('hero-temp').innerHTML = Math.round(c.temperature_2m) + '<span class="hero-temp-unit">°C</span>';
+  document.getElementById('hero-icon').textContent = wi.icon;
+  document.getElementById('hero-text').textContent = wi.text;
+  document.getElementById('hero-feelslike').textContent = `รู้สึกเหมือน ${Math.round(c.apparent_temperature)}°C`;
+  
+  const rainPct = daily.precipitation_probability_max[0];
+  document.getElementById('hero-rainpct').textContent = rainPct + '%';
+  document.getElementById('rain-bar').style.width = rainPct + '%';
+
+  document.getElementById('hs-humid').textContent = c.relative_humidity_2m ?? '—';
+  document.getElementById('hs-wind').textContent = Math.round(c.wind_speed_10m ?? 0);
+  document.getElementById('hs-hilo').textContent = `${Math.round(daily.temperature_2m_max[0])}° / ${Math.round(daily.temperature_2m_min[0])}°`;
+  document.getElementById('hs-rain').textContent = ((daily.precipitation_sum && daily.precipitation_sum[0] != null) ? daily.precipitation_sum[0] : 0).toFixed(1);
+
+  // Sunrise / Sunset
+  if (daily.sunrise && daily.sunset) {
+    const rise = new Date(daily.sunrise[0]);
+    const set  = new Date(daily.sunset[0]);
+    const fmt = d => d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+    const ssEl = document.getElementById('hero-sunrise-sunset');
+    if (ssEl) ssEl.textContent = `🌅 ${fmt(rise)}  🌇 ${fmt(set)}`;
+  }
+
+  // --- ส่วนอัปเดตสถานะฝน วันนี้/พรุ่งนี้ ---
+  const rainToday = daily.precipitation_probability_max[0] || 0;
+  const rainTomorrow = daily.precipitation_probability_max[1] || 0;
+  const sumToday = daily.precipitation_sum ? daily.precipitation_sum[0] || 0 : 0;
+  const sumTomorrow = daily.precipitation_sum ? daily.precipitation_sum[1] || 0 : 0;
+
+  function getRainStatus(pct, sum) {
+      if (pct >= 70) return { title: '⛈️ ตกแน่นอน', desc: `โอกาส ${pct}% (ปริมาณ ${sum.toFixed(1)} มม.)`, color: '#991b1b', bg: '#fee2e2', border: '#fca5a5' };
+      if (pct >= 40) return { title: '🌦️ อาจมีฝนตก', desc: `โอกาส ${pct}% (ปริมาณ ${sum.toFixed(1)} มม.)`, color: '#92400e', bg: '#fef3c7', border: '#fde68a' };
+      if (pct >= 20) return { title: '☁️ ฝนเล็กน้อย', desc: `โอกาส ${pct}% (ปริมาณ ${sum.toFixed(1)} มม.)`, color: '#0f766e', bg: '#ccfbf1', border: '#99f6e4' };
+      return { title: '☀️ ไม่น่าตก', desc: `โอกาสเพียง ${pct}%`, color: '#166534', bg: '#dcfce7', border: '#86efac' };
+  }
+
+  const rt = getRainStatus(rainToday, sumToday);
+  const rtm = getRainStatus(rainTomorrow, sumTomorrow);
+
+  const cardT = document.getElementById('card-today');
+  cardT.style.background = rt.bg; cardT.style.borderColor = rt.border; cardT.style.color = rt.color;
+  document.getElementById('rain-today-status').textContent = rt.title;
+  document.getElementById('rain-today-desc').textContent = rt.desc;
+
+  const cardTm = document.getElementById('card-tomorrow');
+  cardTm.style.background = rtm.bg; cardTm.style.borderColor = rtm.border; cardTm.style.color = rtm.color;
+  document.getElementById('rain-tomorrow-status').textContent = rtm.title;
+  document.getElementById('rain-tomorrow-desc').textContent = rtm.desc;
+  
+  const maxT0 = Math.round(daily.temperature_2m_max[0]);
+  const minT0 = Math.round(daily.temperature_2m_min[0]);
+  const maxT1 = Math.round(daily.temperature_2m_max[1]);
+  const minT1 = Math.round(daily.temperature_2m_min[1]);
+
+  document.getElementById('temp-today-status').textContent = `🌡️ อุณหภูมิสูงสุด ${maxT0}°C / ต่ำสุด ${minT0}°C`;
+  document.getElementById('temp-tomorrow-status').textContent = `🌡️ อุณหภูมิสูงสุด ${maxT1}°C / ต่ำสุด ${minT1}°C`;
+  // ------------------------------------
+
+  renderAgriChecklist(d);
+  renderHourly(d);
+  renderDaily(d);
+  renderExtraStats(d);
+}
+
+// ==========================================
+// AGRI CHECKLIST
+// ==========================================
+function renderAgriChecklist(d) {
+  const c = d.current;
+  const daily = d.daily;
+  const rainPct = daily.precipitation_probability_max[0];
+  const maxWind = daily.wind_speed_10m_max[0];
+  const maxGusts = daily.wind_gusts_10m_max ? daily.wind_gusts_10m_max[0] : 0;
+  const maxTemp = daily.temperature_2m_max[0];
+  const minTemp = daily.temperature_2m_min[0];
+  const uvMax = daily.uv_index_max ? daily.uv_index_max[0] : 0;
+  const humid = c.relative_humidity_2m;
+
+  const items = [
+    {
+      label: 'ฉีดพ่นยา/ปุ๋ย',
+      check: rainPct < 30 && maxWind < 15,
+      warn: rainPct >= 30 && rainPct < 60 || (maxWind >= 15 && maxWind < 25),
+      icon: '🧪',
+      good: 'เหมาะสม ปลอดภัย',
+      warning: 'ระวัง ฝนหรือลมปานกลาง',
+      bad: 'ไม่ควรฉีดพ่น',
+      val: (rainPct >= 60 || maxWind >= 25) ? 'หยุดฉีด' : (rainPct >= 30 || maxWind >= 15) ? 'ระวัง' : 'เหมาะสม'
+    },
+    {
+      label: 'ลงพื้นที่ทำงาน',
+      check: maxTemp <= 35 && rainPct < 50,
+      warn: maxTemp > 35 && maxTemp <= 38 || (rainPct >= 50 && rainPct < 70),
+      icon: '👨‍🌾',
+      good: 'ปลอดภัย',
+      warning: 'ระวังร้อนหรือฝน',
+      bad: 'เสี่ยงสูง หลีกเลี่ยง',
+      val: maxTemp + '°C'
+    },
+    {
+      label: 'เก็บเกี่ยว/ตากผล',
+      check: rainPct < 20 && uvMax >= 2,
+      warn: rainPct >= 20 && rainPct < 50,
+      icon: '🌾',
+      good: 'อากาศดี เหมาะเก็บเกี่ยว',
+      warning: 'โอกาสฝนมีบ้าง ระวัง',
+      bad: 'ไม่เหมาะ ฝนตกสูง',
+      val: rainPct < 20 ? 'เหมาะสม' : rainPct < 50 ? 'ระวัง' : 'รอก่อน'
+    },
+    {
+      label: 'ให้น้ำ / ชลประทาน',
+      check: rainPct < 40,
+      warn: rainPct >= 40 && rainPct < 70,
+      icon: '💧',
+      good: 'ควรให้น้ำตามปกติ',
+      warning: 'พิจารณาลดปริมาณน้ำ',
+      bad: 'ควรหยุดให้น้ำชั่วคราว',
+      val: rainPct + '%'
+    },
+    {
+      label: 'ความชื้นในดิน/ศัตรูพืช',
+      check: humid < 75,
+      warn: humid >= 75 && humid < 88,
+      icon: '🌿',
+      good: 'ความชื้นปกติ',
+      warning: 'ชื้นสูง เฝ้าระวังเชื้อรา',
+      bad: 'ชื้นมากเสี่ยงโรคพืช',
+      val: humid + '%'
+    },
+    {
+      label: 'แสงแดด / UV Index',
+      check: uvMax >= 3 && uvMax <= 7,
+      warn: uvMax > 7 && uvMax <= 10,
+      icon: '☀️',
+      good: 'แสงดี เหมาะสำหรับพืช',
+      warning: 'UV สูง ระวังสุขภาพ',
+      bad: uvMax < 3 ? 'แสงน้อย' : 'UV อันตราย',
+      val: 'UV ' + Math.round(uvMax)
+    }
+  ];
+
+  const container = document.getElementById('agri-grid');
+  container.innerHTML = items.map(it => {
+    let cls, symbol, label;
+    if (it.check) {
+      cls = 'agri-ok'; symbol = '✅'; label = it.good;
+    } else if (it.warn) {
+      cls = 'agri-warn'; symbol = '⚠️'; label = it.warning;
+    } else {
+      cls = 'agri-bad'; symbol = '❌'; label = it.bad;
+    }
+    return `<div class="agri-item ${cls}">
+      <div class="agri-check">${symbol}</div>
+      <div style="flex:1">
+        <div style="font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;">${it.icon} ${it.label}</div>
+        <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">${label}</div>
+      </div>
+      <div class="agri-val">${it.val}</div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('agri-card').style.display = '';
+}
+
+// ==========================================
+// HOURLY FORECAST
+// ==========================================
+function renderHourly(d) {
+  const now = new Date();
+  const scroll = document.getElementById('hourly-scroll');
+  const items = [];
+
+  // หาจุดเริ่มต้นที่ใกล้เคียงกับชั่วโมงปัจจุบันที่สุด เพื่อป้องกันข้อมูลซ้ำซ้อน
+  let startIndex = 0;
+  for (let i = 0; i < d.hourly.time.length; i++) {
+    const t = new Date(d.hourly.time[i]);
+    if (t.getFullYear() === now.getFullYear() &&
+        t.getMonth() === now.getMonth() &&
+        t.getDate() === now.getDate() &&
+        t.getHours() === now.getHours()) {
+      startIndex = i;
+      break;
+    } else if (t > now) {
+      startIndex = Math.max(0, i - 1);
+      break;
+    }
+  }
+
+  // ดึงข้อมูล 24 ชั่วโมงล่วงหน้า นับจากชั่วโมงปัจจุบันเป๊ะๆ
+  const maxItems = Math.min(startIndex + 24, d.hourly.time.length);
+
+  for (let i = startIndex; i < maxItems; i++) {
+    const t = new Date(d.hourly.time[i]);
+    const isNow = i === startIndex; // รายการแรกคือ "ตอนนี้" เสมอ
+
+    const rain = d.hourly.precipitation_probability ? (d.hourly.precipitation_probability[i] ?? 0) : 0;
+    const wi = wmo(d.hourly.weather_code ? d.hourly.weather_code[i] : 0);
+    const rainClass = rain > 60 ? 'rain-high' : rain > 30 ? 'rain-med' : 'rain-low';
+    const isRainAlert = rain > 60;
+
+    items.push(`<div class="hour-item ${isNow ? 'now' : ''} ${isRainAlert ? 'rain-alert' : ''}">
+      <div class="hour-label">${isNow ? 'ตอนนี้' : t.getHours().toString().padStart(2,'0') + ':00'}</div>
+      <div class="hour-icon">${wi.icon}</div>
+      <div class="hour-temp">${Math.round(d.hourly.temperature_2m[i])}°</div>
+      <div class="hour-rain ${rainClass}">💧${rain}%</div>
+    </div>`);
+  }
+
+  scroll.innerHTML = items.length ? items.join('') : '<div style="color:var(--text-secondary);font-size:14px;padding:8px;">ไม่มีข้อมูลรายชั่วโมง</div>';
+}
+
+// ==========================================
+// DAILY FORECAST
+// ==========================================
+function renderDaily(d) {
+  const days = ['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัส','ศุกร์','เสาร์'];
+  const list = document.getElementById('daily-list');
+  const rows = [];
+
+  for (let i = 1; i < d.daily.time.length; i++) {
+    const dt = new Date(d.daily.time[i]);
+    const rain = d.daily.precipitation_probability_max[i];
+    const wi = wmo(d.daily.weather_code[i]);
+    const rainClass = rain > 60 ? 'background:#dbeafe;color:#1d4ed8' : rain > 30 ? 'background:#eff6ff;color:#3b82f6' : 'background:#f3f4f6;color:#6b7280';
+    const dayLabel = i === 1 ? 'พรุ่งนี้' : days[dt.getDay()];
+
+    rows.push(`<div class="day-row">
+      <div class="day-name">${dayLabel}<div class="day-date">${dt.getDate()}/${dt.getMonth()+1}</div></div>
+      <div class="day-icon">${wi.icon}</div>
+      <div class="day-desc">${wi.short}</div>
+      <div class="day-rain" style="${rainClass}">💧${rain}%</div>
+      <div class="day-temps"><span class="day-max">${Math.round(d.daily.temperature_2m_max[i])}°</span><span class="day-min">${Math.round(d.daily.temperature_2m_min[i])}°</span></div>
+    </div>`);
+  }
+
+  list.innerHTML = rows.join('');
+}
+
+// ==========================================
+// EXTRA STATS + ADVICE
+// ==========================================
+function renderExtraStats(d) {
+  const c = d.current;
+  const daily = d.daily;
+  const uvMax = daily.uv_index_max ? daily.uv_index_max[0] : 0;
+  const airQ = state.airQuality;
+
+  // AQI display
+  const aqi = airQ && airQ.current ? (airQ.current.european_aqi ?? null) : null;
+  const pm25 = airQ && airQ.current ? (airQ.current.pm2_5 ?? null) : null;
+  const aqiLabel = aqi == null ? '—' : aqi <= 20 ? 'ดีมาก' : aqi <= 40 ? 'ดี' : aqi <= 60 ? 'ปานกลาง' : aqi <= 80 ? 'แย่' : aqi <= 100 ? 'แย่มาก' : 'อันตราย';
+  const aqiColor = aqi == null ? '#9ca3af' : aqi <= 40 ? '#22c55e' : aqi <= 60 ? '#f59e0b' : aqi <= 80 ? '#ef4444' : '#7c3aed';
+
+  // Soil data from hourly (first slot)
+  const soilTemp = d.hourly && d.hourly.soil_temperature_0cm ? (d.hourly.soil_temperature_0cm[0] ?? null) : null;
+  const soilMoist = d.hourly && d.hourly.soil_moisture_0_to_1cm ? (d.hourly.soil_moisture_0_to_1cm[0] ?? null) : null;
+
+  const stats = [
+    {
+      label: '💨 กระโชกลม', val: Math.round(c.wind_gusts_10m ?? 0),
+      unit: 'กม./ชม.', pct: Math.min(100, ((c.wind_gusts_10m||0)/60*100)), color: '#6366f1'
+    },
+    {
+      label: '☀️ UV Index', val: Math.round(uvMax),
+      unit: ` (${uvMax <= 2 ? 'ต่ำ' : uvMax <= 5 ? 'ปานกลาง' : uvMax <= 7 ? 'สูง' : uvMax <= 10 ? 'สูงมาก' : 'อันตราย'})`,
+      pct: Math.min(100, uvMax/12*100), color: '#f59e0b'
+    },
+    {
+      label: '🌱 ความชื้นดิน', val: soilMoist != null ? (soilMoist * 100).toFixed(1) : '—',
+      unit: '%', pct: soilMoist != null ? Math.min(100, soilMoist * 100) : 0, color: '#84cc16'
+    },
+    {
+      label: '🌬️ คุณภาพอากาศ', val: aqi != null ? Math.round(aqi) : '—',
+      unit: ` ${aqiLabel}`, pct: aqi != null ? Math.min(100, aqi) : 0, color: aqiColor
+    }
+  ];
+
+  document.getElementById('stat-grid').innerHTML = stats.map(s =>
+    `<div class="stat-mini">
+      <div class="stat-mini-label">${s.label}</div>
+      <div class="stat-mini-value">${s.val}<span class="stat-mini-unit">${s.unit}</span></div>
+      <div class="stat-mini-bar"><div class="stat-mini-bar-fill" style="width:${s.pct}%;background:${s.color}"></div></div>
+    </div>`
+  ).join('');
+
+  // PM2.5 mini chip
+  let aqiChip = '';
+  if (pm25 != null) {
+    const chipColor = pm25 <= 15 ? '#dcfce7;color:#15803d' : pm25 <= 35 ? '#fef9c3;color:#854d0e' : '#fee2e2;color:#b91c1c';
+    aqiChip = `<div style="display:inline-flex;align-items:center;gap:6px;background:${chipColor};border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;margin-bottom:10px;">
+      😷 PM2.5: ${pm25.toFixed(1)} μg/m³ &nbsp;|&nbsp; AQI: ${aqi != null ? Math.round(aqi) : '—'} (${aqiLabel})
+    </div><br>`;
+  }
+
+  // Soil info chip
+  let soilChip = '';
+  if (soilTemp != null) {
+    soilChip = `<div style="display:inline-flex;align-items:center;gap:6px;background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;margin-bottom:10px;">
+      🌱 อุณหภูมิดิน: ${Math.round(soilTemp)}°C &nbsp;|&nbsp; ความชื้นดิน: ${soilMoist != null ? (soilMoist*100).toFixed(0) : '—'}%
+    </div><br>`;
+  }
+
+  // Detailed advice
+  const rain = daily.precipitation_probability_max ? (daily.precipitation_probability_max[0] ?? 0) : 0;
+  const wind = daily.wind_speed_10m_max ? (daily.wind_speed_10m_max[0] ?? 0) : 0;
+  const temp = daily.temperature_2m_max ? (daily.temperature_2m_max[0] ?? 30) : 30;
+  const humid = c.relative_humidity_2m ?? 60;
+  const advices = [];
+
+  if (rain < 20 && wind < 15 && temp < 36) {
+    advices.push('✅ <strong>วันดีมากสำหรับทำเกษตร</strong> — เหมาะกับการฉีดพ่นยา ใส่ปุ๋ย หรือลงพื้นที่ตรวจแปลง');
+  }
+  if (rain > 60) advices.push('🚫 <strong>งดฉีดพ่นยาและปุ๋ยทางใบ</strong> — ฝนจะชะล้างสารออกหมด เปลืองต้นทุน');
+  if (rain > 40 && rain <= 60) advices.push('⚠️ <strong>ระวังฝนกะทันหัน</strong> — ควรเตรียมผ้าคลุมพืชหรือสิ่งของที่อยู่กลางแจ้ง');
+  if (wind > 20) advices.push('💨 <strong>ลมแรง</strong> — ระวังต้นพืชล้มและผลผลิตร่วงหล่น ควรค้ำยันต้น');
+  if (temp > 36) advices.push('🌡️ <strong>อากาศร้อนจัด</strong> — เพิ่มน้ำให้พืช 2 เท่า หลีกเลี่ยงทำงานกลางแจ้งเวลา 11:00–15:00 น.');
+  if (humid > 85) advices.push('🌿 <strong>ความชื้นสูงมาก</strong> — เฝ้าระวังโรคราและเชื้อแบคทีเรีย ตรวจสอบต้นพืชทุกวัน');
+  if (humid < 40) advices.push('🏜️ <strong>อากาศแห้งมาก</strong> — ควรให้น้ำบ่อยขึ้น ระวังใบแห้งและยอดเหี่ยว');
+  if (uvMax > 8) advices.push('☀️ <strong>UV สูงมาก</strong> — สวมหมวก เสื้อแขนยาว และทาครีมกันแดดก่อนออกแปลง');
+  if (daily.precipitation_sum && daily.precipitation_sum[0] > 10) advices.push('💦 <strong>ฝนตกสะสมสูง</strong> — ตรวจระบบระบายน้ำในแปลงให้ทำงานได้ปกติ');
+  if (pm25 != null && pm25 > 55) advices.push('😷 <strong>PM2.5 สูง</strong> — สวมหน้ากาก N95 และหลีกเลี่ยงการเผาเศษพืชหรือฟางข้าว');
+  if (soilMoist != null && soilMoist < 0.15) advices.push('🌱 <strong>ความชื้นดินต่ำ</strong> — ควรเพิ่มการให้น้ำในแปลง');
+  if (soilMoist != null && soilMoist > 0.40) advices.push('💧 <strong>ดินชื้นมากเกินไป</strong> — ระวังรากเน่าและควรลดการให้น้ำ');
+  if (advices.length === 0) advices.push('ℹ️ สภาพอากาศวันนี้อยู่ในเกณฑ์ปกติ ไม่มีคำแนะนำพิเศษ');
+
+  document.getElementById('advice-block').innerHTML =
+    aqiChip + soilChip +
+    advices.map(a => `<p style="margin-bottom:10px;">${a}</p>`).join('');
+  document.getElementById('extra-stats').style.display = '';
+}
+
+// ==========================================
+// SMART ALERT SYSTEM
+// ==========================================
+function checkAlerts(d, locName, airQ = null) {
+  const daily = d.daily;
+  const rain = daily.precipitation_probability_max ? (daily.precipitation_probability_max[0] ?? 0) : 0;
+  const wind = daily.wind_speed_10m_max ? (daily.wind_speed_10m_max[0] ?? 0) : 0;
+  const gusts = (daily.wind_gusts_10m_max && daily.wind_gusts_10m_max[0] != null) ? daily.wind_gusts_10m_max[0] : 0;
+  const temp = daily.temperature_2m_max ? (daily.temperature_2m_max[0] ?? 30) : 30;
+  const code = daily.weather_code ? (daily.weather_code[0] ?? 0) : 0;
+  const humid = d.current.relative_humidity_2m ?? 60;
+  const uvMax = (daily.uv_index_max && daily.uv_index_max[0] != null) ? daily.uv_index_max[0] : 0;
+  const rainSum = (daily.precipitation_sum && daily.precipitation_sum[0] != null) ? daily.precipitation_sum[0] : 0;
+  // AQI from Air Quality API
+  const aqi = airQ && airQ.current ? (airQ.current.european_aqi ?? 0) : 0;
+  const pm25 = airQ && airQ.current ? (airQ.current.pm2_5 ?? 0) : 0;
+
+  const alerts = [];
+
+  // Storm / severe weather
+  if (code >= 95) {
+    alerts.push({
+      level: 'danger',
+      icon: '⛈️',
+      title: 'คำเตือน: พายุฝนฟ้าคะนอง!',
+      desc: 'มีพายุฝนฟ้าคะนองในบริเวณใกล้เคียง ควรหลีกเลี่ยงการทำงานกลางแจ้ง',
+      items: [
+        `🚫 <strong>หยุดทำงานกลางแจ้งทันที</strong> เพื่อความปลอดภัย`,
+        `⛈️ มีโอกาสฟ้าผ่าและลมกระโชกแรงสูงถึง <strong>${Math.round(gusts)} กม./ชม.</strong>`,
+        `🌾 นำอุปกรณ์การเกษตรและผลผลิตเข้าร่มก่อน`,
+        `📞 แจ้งเตือนแรงงานในแปลงให้หลบภัยในอาคาร`
+      ]
+    });
+  }
+
+  // Heavy rain
+  if (rain > 70 && code < 95) {
+    alerts.push({
+      level: 'danger',
+      icon: '🌧️',
+      title: `คำเตือน: ฝนหนัก ${rain}% วันนี้`,
+      desc: `โอกาสฝนตกหนักถึง ${rain}% ปริมาณน้ำฝนคาดการณ์ ${rainSum.toFixed(1)} มม.`,
+      items: [
+        `🚫 <strong>งดฉีดพ่นยาและปุ๋ยทางใบ</strong> — จะถูกชะล้างทั้งหมด`,
+        `💧 ตรวจระบบระบายน้ำในแปลงเกษตร ป้องกันน้ำท่วมขัง`,
+        `🌱 ระวังโรคพืชที่มากับความชื้นสูง`,
+        `📦 นำผลผลิตและอุปกรณ์เข้าที่กำบัง`
+      ]
+    });
+  } else if (rain > 50) {
+    alerts.push({
+      level: 'warning',
+      icon: '🌦️',
+      title: `ระวัง: มีโอกาสฝนตก ${rain}%`,
+      desc: `อาจมีฝนตกในช่วงบ่าย-เย็น ควรวางแผนการทำงานล่วงหน้า`,
+      items: [
+        `⚠️ วางแผนฉีดพ่นยาในช่วง <strong>เช้าตรู่ก่อน 09:00 น.</strong>`,
+        `🌧️ เตรียมผ้าคลุมสำหรับผลผลิตที่เก็บไว้กลางแจ้ง`,
+        `💧 อาจลดปริมาณน้ำที่ให้แปลงลง 30-50%`
+      ]
+    });
+  }
+
+  // High wind
+  if (wind > 30 || gusts > 45) {
+    alerts.push({
+      level: 'warning',
+      icon: '💨',
+      title: `ระวัง: ลมแรง ${Math.round(wind)} กม./ชม.`,
+      desc: `กระโชกสูงสุด ${Math.round(gusts)} กม./ชม. อาจส่งผลต่อพืชและอุปกรณ์`,
+      items: [
+        `🌿 ค้ำยันต้นพืชสูงและต้นไม้ที่อ่อนแอ`,
+        `🚁 ห้ามใช้โดรนหรือเครื่องพ่นยาในสภาพลมแรง`,
+        `📦 มัดหรือเก็บวัสดุที่อาจปลิวไปกับลม`
+      ]
+    });
+  }
+
+  // Heat stress
+  if (temp > 38) {
+    alerts.push({
+      level: 'warning',
+      icon: '🌡️',
+      title: `ระวัง: อากาศร้อนจัด ${Math.round(temp)}°C`,
+      desc: 'อุณหภูมิสูงผิดปกติ เสี่ยงต่อสุขภาพและพืชผล',
+      items: [
+        `🌡️ หลีกเลี่ยงงานกลางแจ้งช่วง <strong>10:00–15:00 น.</strong>`,
+        `💧 เพิ่มปริมาณน้ำสำหรับพืช 1.5–2 เท่า`,
+        `🧊 เตรียมน้ำดื่มเย็นและผ้าเย็นสำหรับแรงงาน`
+      ]
+    });
+  }
+
+  // High UV
+  if (uvMax > 10) {
+    alerts.push({
+      level: 'info',
+      icon: '☀️',
+      title: `UV Index สูงมาก: ${Math.round(uvMax)}`,
+      desc: 'ระดับ UV อันตรายต่อสุขภาพ',
+      items: [
+        `🧴 <strong>ทาครีมกันแดด SPF50+</strong> ก่อนออกแปลง`,
+        `👒 สวมหมวกปีกกว้าง เสื้อแขนยาว และแว่นตากันแดด`,
+        `⏰ จำกัดเวลากลางแจ้งไม่เกิน 30 นาทีต่อครั้ง`
+      ]
+    });
+  }
+
+  // Humidity disease risk
+  if (humid > 88 && (code === 0 || code === 1)) {
+    alerts.push({
+      level: 'info',
+      icon: '🌿',
+      title: `ความชื้นสูงผิดปกติ ${humid}%`,
+      desc: 'เสี่ยงต่อโรคราและเชื้อแบคทีเรียในพืช',
+      items: [
+        `🔍 <strong>ตรวจสอบใบพืช</strong> ทุกวันสำหรับสัญญาณโรคราแป้ง`,
+        `🌿 พ่นยาป้องกันเชื้อราได้เมื่อลมสงบและไม่มีฝน`,
+        `🌬️ ปรับระยะห่างระหว่างต้นเพื่อเพิ่มการระบายอากาศ`
+      ]
+    });
+  }
+
+  // 🆕 Air Quality Alert (จาก CAMS European Model)
+  if (aqi > 100 || pm25 > 55) {
+    const aqiLevel = aqi > 150 ? 'danger' : 'warning';
+    const aqiLabel = aqi > 150 ? 'แย่มาก' : aqi > 100 ? 'แย่' : 'ปานกลาง';
+    alerts.push({
+      level: aqiLevel,
+      icon: '😷',
+      title: `คุณภาพอากาศ${aqiLabel} — AQI ${Math.round(aqi)}`,
+      desc: `PM2.5: ${pm25.toFixed(1)} μg/m³ เกินมาตรฐาน WHO (15 μg/m³)`,
+      items: [
+        `😷 <strong>สวมหน้ากาก N95</strong> ขณะทำงานในแปลงกลางแจ้ง`,
+        `🌱 หลีกเลี่ยงการเผาเศษวัสดุการเกษตรในวันนี้`,
+        `💧 ล้างผักผลไม้ก่อนรับประทานให้สะอาด`,
+        `👶 เด็กและผู้สูงอายุควรอยู่ในร่ม`
+      ]
+    });
+  }
+
+  // ถ้าไม่มีการแจ้งเตือนใดๆ — ซ่อน banner และ badge
+  if (alerts.length === 0) {
+    const banner = document.getElementById('main-alert');
+    banner.style.display = 'none';
+    document.getElementById('notify-badge').style.display = 'none';
+    state.alertData = [];
+    return;
+  }
+
+  state.alertData = alerts;
+  state.alertShown = false;
+
+  // Show notification badge
+  document.getElementById('notify-badge').style.display = 'flex';
+  document.getElementById('notify-badge').textContent = alerts.length;
+
+  // Show alert banner
+  const top = alerts[0];
+  const banner = document.getElementById('main-alert');
+  banner.style.display = '';
+  banner.className = `alert-banner fade-in level-${top.level}`;
+  document.getElementById('banner-icon').textContent = top.icon;
+  document.getElementById('banner-title').textContent = top.title;
+  document.getElementById('banner-desc').textContent = top.desc + ` — แตะเพื่อดูรายละเอียด`;
+
+  // Show toast first
+  showToast(top.icon + ' ' + top.title, top.desc, top.level);
+
+  // Auto popup after 1.5s for danger alerts
+  if (top.level === 'danger') {
+    setTimeout(() => showAlertPopup(alerts), 1500);
+  } else {
+    setTimeout(() => showAlertPopup(alerts), 2500);
+  }
+}
+
+function showAlertManual() {
+  if (state.alertData && state.alertData.length > 0) {
+    showAlertPopup(state.alertData);
+  }
+}
+
+function showAlertPopup(alerts) {
+  if (!alerts || alerts.length === 0) return;
+
+  const a = alerts[0];
+  const box = document.getElementById('alert-box');
+  const overlay = document.getElementById('alert-overlay');
+
+  box.className = `alert-level-${a.level}`;
+  document.getElementById('alert-icon-wrap').textContent = a.icon;
+  document.getElementById('alert-title').textContent = a.title;
+  document.getElementById('alert-subtitle').textContent = state.locationName + ' · ' + new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+  
+  const itemsHtml = a.items.map(item =>
+    `<div class="alert-item"><div class="alert-item-text">${item}</div></div>`
+  ).join('');
+
+  // If multiple alerts, add count
+  let extra = '';
+  if (alerts.length > 1) {
+    extra = `<div style="text-align:center;font-size:13px;color:var(--text-secondary);margin-bottom:12px;">
+      มีการแจ้งเตือนทั้งหมด <strong>${alerts.length}</strong> รายการ (กด 🔔 เพื่อดูเพิ่มเติม)
+    </div>`;
+  }
+
+  document.getElementById('alert-items').innerHTML = itemsHtml + extra;
+  overlay.classList.add('show');
+}
+
+function closeAlert() {
+  document.getElementById('alert-overlay').classList.remove('show');
+}
+
+// ==========================================
+// TOAST NOTIFICATION
+// ==========================================
+function showToast(title, msg, type = 'info') {
+  const container = document.getElementById('toast-container');
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+
+  const icons = { danger: '🚨', warning: '⚠️', info: 'ℹ️', success: '✅' };
+  toast.innerHTML = `<div class="toast-icon">${icons[type]||'ℹ️'}</div>
+    <div class="toast-text">
+      <div class="toast-title">${title}</div>
+      <div class="toast-msg">${msg}</div>
+    </div>`;
+
+  container.appendChild(toast);
+  requestAnimationFrame(() => { requestAnimationFrame(() => toast.classList.add('in')); });
+
+  setTimeout(() => {
+    toast.classList.remove('in');
+    toast.classList.add('out');
+    setTimeout(() => toast.remove(), 400);
+  }, 4500);
+}
+
+// ==========================================
+// MAP
+// ==========================================
+function initMap(lat, lon) {
+  if (!window.L) { setTimeout(() => initMap(lat, lon), 500); return; }
+
+  mapInstance = window.L.map('map-container').setView([lat, lon], 12);
+  window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap', maxZoom: 18
+  }).addTo(mapInstance);
+
+  const icon = window.L.divIcon({
+    html: '<div style="font-size:28px;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.35))">📍</div>',
+    className: '', iconSize: [28, 28], iconAnchor: [14, 28]
+  });
+
+  markerInstance = window.L.marker([lat, lon], { icon }).addTo(mapInstance);
+
+  mapInstance.on('click', e => {
+    const { lat: la, lng: lo } = e.latlng;
+    markerInstance.setLatLng([la, lo]);
+    mapInstance.setView([la, lo]);
+    fetchWeather(la, lo);
+  });
+
+  mapReady = true;
+}
+
+function updateMap(lat, lon) {
+  if (!mapReady) {
+    let retries = 0;
+    const wait = setInterval(() => {
+      retries++;
+      if (mapReady) {
+        clearInterval(wait);
+        mapInstance.setView([lat, lon], mapInstance.getZoom() || 12);
+        markerInstance.setLatLng([lat, lon]);
+      }
+      if (retries > 20) clearInterval(wait); // give up after 10s
+    }, 500);
+    return;
+  }
+  mapInstance.setView([lat, lon], mapInstance.getZoom() || 12);
+  markerInstance.setLatLng([lat, lon]);
+}
+
+// ==========================================
+// UTILITY
+// ==========================================
+function setLoading(on) {
+  document.getElementById('loading-spin').style.display = on ? '' : 'none';
+}
+function hideError() {
+  document.getElementById('error-card').style.display = 'none';
+}
+function showError(msg) {
+  const el = document.getElementById('error-card');
+  document.getElementById('error-msg').textContent = msg;
+  el.style.display = '';
+}
+
+// ==========================================
+// INIT
+// ==========================================
+window.addEventListener('load', () => {
+  // Bind events after DOM is ready
+  document.getElementById('search-input').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+  document.getElementById('alert-overlay').addEventListener('click', function(e) { if (e.target === this) closeAlert(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAlert(); });
+
+  initMap(17.4138, 102.7872);
+
+  if ('geolocation' in navigator) {
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        document.getElementById('gps-screen').style.display = 'none';
+        document.getElementById('app-header').style.display = '';
+        document.getElementById('main').classList.add('visible');
+        fetchWeather(pos.coords.latitude, pos.coords.longitude, 'ตำแหน่งปัจจุบันของคุณ');
+      },
+      () => skipGPS(),
+      { timeout: 15000, enableHighAccuracy: true }
+    );
+  } else {
+    skipGPS();
+  }
+
+  // Auto-refresh every 15 min
+  setInterval(() => {
+    if (state.coords) {
+      showToast('🔄 กำลังอัปเดต', 'รีเฟรชข้อมูลสภาพอากาศ...', 'info');
+      fetchWeather(state.coords.lat, state.coords.lon, state.locationName);
+    }
+  }, 15 * 60 * 1000);
+});
+</script>
+</body>
+</html>
