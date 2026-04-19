@@ -835,15 +835,26 @@ function wmo(code) {
 // GPS / LOCATION
 // ==========================================
 function requestGPS() {
-  if (!navigator.geolocation) { showToast('ไม่รองรับ GPS', 'อุปกรณ์นี้ไม่รองรับ GPS', 'warning'); return; }
+  if (!navigator.geolocation) { 
+    showToast('ไม่รองรับ GPS', 'อุปกรณ์นี้ไม่รองรับ GPS', 'warning'); 
+    return; 
+  }
   showToast('กำลังขอตำแหน่ง', 'กำลังดึงพิกัดปัจจุบันของคุณ...', 'info');
+  
   navigator.geolocation.getCurrentPosition(
     pos => {
       fetchWeather(pos.coords.latitude, pos.coords.longitude, 'ตำแหน่งปัจจุบันของคุณ');
       showToast('สำเร็จ', 'อัปเดตตำแหน่งเรียบร้อย', 'success');
     },
-    err => showToast('ไม่ได้รับอนุญาต GPS', 'กรุณาเปิดอนุญาตการเข้าถึงตำแหน่งที่เบราว์เซอร์ของคุณ', 'warning'),
-    { timeout: 15000, enableHighAccuracy: true }
+    err => {
+      let msg = 'ไม่สามารถระบุพิกัดได้';
+      if (err.code === 1) msg = 'คุณปฏิเสธหรือเบราว์เซอร์บล็อกการเข้าถึงตำแหน่ง';
+      if (err.code === 2) msg = 'สัญญาณ GPS อ่อนหรือไม่สามารถระบุตำแหน่งได้ในขณะนี้';
+      if (err.code === 3) msg = 'ใช้เวลาค้นหานานเกินไป ลองกดใหม่อีกครั้ง';
+      
+      showToast('ข้อผิดพลาด GPS', msg, 'warning');
+    },
+    { timeout: 20000, enableHighAccuracy: false, maximumAge: 0 } // ปิด High Accuracy เพื่อความรวดเร็วและลด Error
   );
 }
 
@@ -1807,7 +1818,7 @@ window.addEventListener('load', async () => {
           fetchWeather(pos.coords.latitude, pos.coords.longitude, 'ตำแหน่งปัจจุบันของคุณ');
         },
         () => skipGPS(),
-        { timeout: 15000, enableHighAccuracy: true }
+        { timeout: 60000, enableHighAccuracy: false } // ขยายเวลาเป็น 60 วินาทีและใช้ความแม่นยำต่ำเพื่อความไว
       );
     } else {
       skipGPS();
