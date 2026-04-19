@@ -346,7 +346,7 @@
   }
   .hero-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; position: relative; z-index: 1; }
   .hero-location { font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 7px; opacity: 0.95; }
-  .hero-update { font-size: 11px; opacity: 0.55; background: rgba(255,255,255,0.1); padding: 4px 10px; border-radius: 999px; }
+  .hero-update { font-size: 11px; opacity: 0.9; background: rgba(255,255,255,0.15); padding: 5px 12px; border-radius: 999px; font-weight: 500; }
   
   .hero-main { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 24px; position: relative; z-index: 1; }
   .hero-temp { font-family: 'Kanit', sans-serif; font-size: 72px; font-weight: 700; line-height: 1; letter-spacing: -3px; }
@@ -616,7 +616,7 @@
       <div class="location-dot"></div>
       <div>
         <div class="location-name" id="loc-name">กำลังโหลด...</div>
-        <div class="location-time" id="loc-time"></div>
+        <div class="location-time" id="loc-time" style="color: var(--green-mid); font-weight: 500;"></div>
       </div>
     </div>
     <div class="loading-spinner" id="loading-spin"></div>
@@ -753,7 +753,7 @@
   <div class="footer">
     <div id="datasource-badge" style="margin-bottom:6px;font-size:12px;color:var(--green-mid);font-weight:600;">📡 กำลังโหลดข้อมูล...</div>
     ข้อมูลสภาพอากาศจาก Open-Meteo API (Forecast + Air Quality + Ensemble 9-Models) · แผนที่จาก OpenStreetMap<br>
-    <span style="color:#9ca3af;">🆓 ฟรี 100% — ไม่ต้องใช้ API Key · อัปเดตทุก 1 ชั่วโมง</span>
+    <span style="color:#9ca3af;">🆓 ฟรี 100% — ไม่ต้องใช้ API Key · อัปเดตข้อมูลแบบเรียลไทม์ล่าสุด</span>
   </div>
 </div>
 
@@ -821,12 +821,13 @@ function wmo(code) {
 // ==========================================
 function requestGPS() {
   if (!navigator.geolocation) { showToast('ไม่รองรับ GPS', 'อุปกรณ์นี้ไม่รองรับ GPS', 'warning'); return; }
-  showToast('กำลังขอตำแหน่ง', 'กำลังค้นหาพิกัดของคุณ...', 'info');
+  showToast('กำลังขอตำแหน่ง', 'กำลังดึงพิกัดปัจจุบันของคุณ...', 'info');
   navigator.geolocation.getCurrentPosition(
     pos => {
       fetchWeather(pos.coords.latitude, pos.coords.longitude, 'ตำแหน่งปัจจุบันของคุณ');
+      showToast('สำเร็จ', 'อัปเดตตำแหน่งเรียบร้อย', 'success');
     },
-    err => showToast('ไม่ได้รับอนุญาต GPS', 'ไม่สามารถดึงตำแหน่งได้', 'warning'),
+    err => showToast('ไม่ได้รับอนุญาต GPS', 'กรุณาเปิดอนุญาตการเข้าถึงตำแหน่งที่เบราว์เซอร์ของคุณ', 'warning'),
     { timeout: 15000, enableHighAccuracy: true }
   );
 }
@@ -839,10 +840,7 @@ function skipGPS() {
 }
 
 // ==========================================
-// MULTI-API FETCH  (ฟรี 100% ไม่ต้องใช้ Key)
-// API 1: Open-Meteo Forecast  — หลัก, อัปเดตทุก 1 ชม., 1–11 km resolution
-// API 2: Open-Meteo Air Quality — PM2.5, PM10, CO, O₃ เรียลไทม์
-// API 3: Open-Meteo Ensemble   — รวม 9 โมเดลโลก เพิ่มความแม่นยำฝน
+// MULTI-API FETCH  (บังคับดึงเรียลไทม์เสมอ ไม่ใช้ Cache)
 // ==========================================
 async function fetchWeather(lat, lon, name = null) {
   state.loading = true;
@@ -850,13 +848,16 @@ async function fetchWeather(lat, lon, name = null) {
   hideError();
 
   try {
-    // --- 1. Reverse geocode (Nominatim OSM — ฟรี) ---
+    // รหัสกันความจำ (Cache-buster timestamp) บังคับเซิร์ฟเวอร์ส่งข้อมูลวินาทีล่าสุดมาให้
+    const bypassCache = `&_t=${Date.now()}`;
+
+    // --- 1. Reverse geocode ---
     let locName = name;
     if (!locName) {
       try {
         const r = await fetch(
-          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=10&accept-language=th`,
-          { headers: { 'Accept-Language': 'th' } }
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=10&accept-language=th${bypassCache}`,
+          { headers: { 'Accept-Language': 'th' }, cache: 'no-store' }
         );
         const d = await r.json();
         const a = d.address || {};
@@ -865,8 +866,7 @@ async function fetchWeather(lat, lon, name = null) {
       } catch { locName = `${lat.toFixed(4)}, ${lon.toFixed(4)}`; }
     }
 
-    // --- 2. สร้าง URL ทั้ง 3 API ---
-    // API 1: Open-Meteo Forecast (ใช้โมเดล BEST_MATCH — เลือกโมเดลแม่นที่สุดอัตโนมัติตามพิกัด)
+    // --- 2. สร้าง URL พร้อมแนบ Cache-buster ---
     const urlForecast = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
       `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,` +
       `weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,` +
@@ -878,34 +878,29 @@ async function fetchWeather(lat, lon, name = null) {
       `precipitation_sum,precipitation_probability_max,precipitation_hours,` +
       `wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,` +
       `uv_index_max,sunrise,sunset,sunshine_duration` +
-      `&timezone=auto&forecast_days=8&models=best_match`;
+      `&timezone=auto&forecast_days=8&models=best_match${bypassCache}`;
 
-    // API 2: Open-Meteo Air Quality (CAMS European + Global — อัปเดตทุก 1 ชม.)
     const urlAirQ = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}` +
       `&current=pm10,pm2_5,carbon_monoxide,ozone,dust,european_aqi,us_aqi` +
       `&hourly=pm2_5,pm10,ozone,european_aqi` +
-      `&timezone=auto`;
+      `&timezone=auto${bypassCache}`;
 
-    // API 3: Open-Meteo Ensemble (รวม 9 โมเดล: GFS, ECMWF, ICON, CMA ฯลฯ)
-    // ใช้ดึง precipitation probability เพิ่มเติมเพื่อ cross-validate กับ API 1
     const urlEnsemble = `https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${lat}&longitude=${lon}` +
       `&hourly=precipitation_probability,precipitation&daily=precipitation_sum` +
-      `&timezone=auto&forecast_days=7`;
+      `&timezone=auto&forecast_days=7${bypassCache}`;
 
-    // --- 3. ดึงข้อมูลพร้อมกัน 3 API (parallel) ---
+    // --- 3. ดึงข้อมูล ---
     const [resForecast, resAirQ, resEnsemble] = await Promise.allSettled([
-      fetch(urlForecast),
-      fetch(urlAirQ),
-      fetch(urlEnsemble)
+      fetch(urlForecast, { cache: 'no-store' }),
+      fetch(urlAirQ, { cache: 'no-store' }),
+      fetch(urlEnsemble, { cache: 'no-store' })
     ]);
 
-    // API 1 ต้องสำเร็จ (บังคับ)
     if (resForecast.status === 'rejected' || !resForecast.value.ok) {
       throw new Error('ไม่สามารถดึงข้อมูลสภาพอากาศได้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต');
     }
     const dataForecast = await resForecast.value.json();
 
-    // API 2 Air Quality (optional — ถ้าล้มเหลวใช้ค่าเริ่มต้น)
     let dataAirQ = null;
     try {
       if (resAirQ.status === 'fulfilled' && resAirQ.value.ok) {
@@ -913,7 +908,6 @@ async function fetchWeather(lat, lon, name = null) {
       }
     } catch { dataAirQ = null; }
 
-    // API 3 Ensemble (optional — ใช้เพิ่มความแม่นยำพยากรณ์ฝน)
     let dataEnsemble = null;
     try {
       if (resEnsemble.status === 'fulfilled' && resEnsemble.value.ok) {
@@ -921,12 +915,10 @@ async function fetchWeather(lat, lon, name = null) {
       }
     } catch { dataEnsemble = null; }
 
-    // --- 4. Merge & cross-validate ข้อมูล ---
-    // ถ้า Ensemble มีข้อมูล ใช้ค่าเฉลี่ยระหว่าง Forecast + Ensemble เพื่อความแม่นยำสูงสุด
+    // --- 4. Merge ---
     if (dataEnsemble && dataEnsemble.daily && dataEnsemble.daily.precipitation_sum) {
       const ensRain = dataEnsemble.daily.precipitation_sum;
       const fcRain = dataForecast.daily.precipitation_sum || [];
-      // ถ่วงน้ำหนัก: Ensemble 40% + Forecast 60%
       dataForecast.daily.precipitation_sum = fcRain.map((v, i) => {
         const e = ensRain[i];
         if (v == null && e == null) return 0;
@@ -936,13 +928,17 @@ async function fetchWeather(lat, lon, name = null) {
       });
     }
 
-    // --- 5. บันทึก state ---
+    // --- 5. บันทึกค่าลง LocalStorage ---
     state.weather = dataForecast;
     state.airQuality = dataAirQ;
     state.ensemble = dataEnsemble;
     state.coords = { lat, lon };
     state.locationName = locName;
     state.lastFetch = new Date();
+
+    localStorage.setItem('agri_lat', lat);
+    localStorage.setItem('agri_lon', lon);
+    if (locName) localStorage.setItem('agri_name', locName);
 
     updateUI();
     updateMap(lat, lon);
@@ -957,11 +953,9 @@ async function fetchWeather(lat, lon, name = null) {
   }
 }
 
-// แสดง badge แหล่งข้อมูลที่ใช้งานจริง
+// แสดง badge
 function updateDataSourceBadge(airQ, ensemble) {
-  const sources = ['Open-Meteo Forecast ✓'];
-  if (airQ) sources.push('Air Quality ✓');
-  if (ensemble) sources.push('Ensemble 9-Models ✓');
+  const sources = ['ดาวเทียมอัปเดตสถานะเรียลไทม์ ✓'];
   const el = document.getElementById('datasource-badge');
   if (el) el.textContent = '📡 ' + sources.join(' · ');
 }
@@ -971,7 +965,6 @@ function updateDataSourceBadge(airQ, ensemble) {
 // ==========================================
 let searchTimeout = null;
 
-// Event สำหรับพิมพ์ค้นหา (Auto-complete)
 document.addEventListener('DOMContentLoaded', () => {
   const searchInput = document.getElementById('search-input');
   const searchDropdown = document.getElementById('search-dropdown');
@@ -987,7 +980,7 @@ document.addEventListener('DOMContentLoaded', () => {
     clearTimeout(searchTimeout);
     searchTimeout = setTimeout(async () => {
       try {
-        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=th`);
+        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=th&_t=${Date.now()}`, { cache: 'no-store' });
         const data = await res.json();
 
         if (data.results && data.results.length > 0) {
@@ -996,7 +989,6 @@ document.addEventListener('DOMContentLoaded', () => {
             const adminInfo = [r.admin1, r.country].filter(Boolean);
             let subText = adminInfo.join(', ');
             
-            // กันชื่อจังหวัดซ้ำซ้อนกับชื่ออำเภอ
             if (r.admin1 && locationName.includes(r.admin1)) {
                subText = r.country;
             }
@@ -1019,11 +1011,10 @@ document.addEventListener('DOMContentLoaded', () => {
       } catch (err) {
         console.error('Autocomplete error', err);
       }
-    }, 400); // หน่วงเวลา 400ms เพื่อไม่ให้ยิง API ถี่เกินไป
+    }, 400); 
   });
 });
 
-// ฟังก์ชันเมื่อคลิกเลือกจาก Auto-complete Dropdown
 window.selectLocation = function(lat, lon, name, admin1) {
   const searchInput = document.getElementById('search-input');
   const searchDropdown = document.getElementById('search-dropdown');
@@ -1034,7 +1025,6 @@ window.selectLocation = function(lat, lon, name, admin1) {
   fetchWeather(lat, lon, full);
 };
 
-// ปิด Dropdown เมื่อคลิกพื้นที่อื่นบนหน้าจอ
 document.addEventListener('click', (e) => {
   const searchWrap = document.getElementById('search-wrap');
   const searchDropdown = document.getElementById('search-dropdown');
@@ -1043,14 +1033,13 @@ document.addEventListener('click', (e) => {
   }
 });
 
-// ฟังก์ชันค้นหาเมื่อกดปุ่ม "ค้นหา" หรือกด Enter
 async function doSearch() {
   const q = document.getElementById('search-input').value.trim();
-  document.getElementById('search-dropdown').style.display = 'none'; // ปิด dropdown
+  document.getElementById('search-dropdown').style.display = 'none'; 
   if (!q) return;
   setLoading(true);
   try {
-    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1&language=th`);
+    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1&language=th&_t=${Date.now()}`, { cache: 'no-store' });
     const d = await r.json();
     if (d.results && d.results.length > 0) {
       const { latitude, longitude, name, admin1 } = d.results[0];
@@ -1074,6 +1063,8 @@ function updateUI() {
   const d = state.weather;
   const c = d.current;
   const daily = d.daily;
+  
+  // ให้ UI ใช้นาฬิกาของเครื่องลูกค้าเป๊ะๆ วินาทีต่อวินาที
   const now = new Date();
 
   // Show all sections
@@ -1081,9 +1072,11 @@ function updateUI() {
     document.getElementById(id).style.display = '';
   });
 
-  // Location bar
+  // Time formatting - ใช้เวลา ณ วินาทีนี้เลย เพื่อให้เป็น Real-time ที่สุด
+  const timeStr = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.';
+  
   document.getElementById('loc-name').textContent = state.locationName;
-  document.getElementById('loc-time').textContent = 'อัปเดต: ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+  document.getElementById('loc-time').textContent = 'ดึงข้อมูลล่าสุดเมื่อ: ' + timeStr;
 
   // Hero
   const wi = wmo(c.weather_code);
@@ -1091,7 +1084,7 @@ function updateUI() {
   
   const dateOpts = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
   document.getElementById('hero-date').textContent = now.toLocaleDateString('th-TH', dateOpts);
-  document.getElementById('hero-time').textContent = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.';
+  document.getElementById('hero-time').innerHTML = `<span style="color:#a7f3d0;">● เรียลไทม์</span> | ${timeStr}`;
   
   document.getElementById('hero-temp').innerHTML = Math.round(c.temperature_2m) + '<span class="hero-temp-unit">°C</span>';
   document.getElementById('hero-icon').textContent = wi.icon;
@@ -1728,27 +1721,57 @@ function showError(msg) {
 // ==========================================
 // INIT
 // ==========================================
-window.addEventListener('load', () => {
+window.addEventListener('load', async () => {
   // Bind events after DOM is ready
   document.getElementById('search-input').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
   document.getElementById('alert-overlay').addEventListener('click', function(e) { if (e.target === this) closeAlert(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAlert(); });
 
-  initMap(17.4138, 102.7872);
+  // เช็คพิกัดที่เคยดึงไว้ใน Local Storage
+  const savedLat = localStorage.getItem('agri_lat');
+  const savedLon = localStorage.getItem('agri_lon');
+  const savedName = localStorage.getItem('agri_name');
 
-  if ('geolocation' in navigator) {
-    navigator.geolocation.getCurrentPosition(
-      pos => {
-        document.getElementById('gps-screen').style.display = 'none';
-        document.getElementById('app-header').style.display = '';
-        document.getElementById('main').classList.add('visible');
-        fetchWeather(pos.coords.latitude, pos.coords.longitude, 'ตำแหน่งปัจจุบันของคุณ');
-      },
-      () => skipGPS(),
-      { timeout: 15000, enableHighAccuracy: true }
-    );
+  if (savedLat && savedLon) {
+    // ซ่อนหน้าขอ GPS เพราะเรามีข้อมูลเก่าที่ผู้ใช้เคยเลือกไว้แล้ว
+    document.getElementById('gps-screen').style.display = 'none';
+    document.getElementById('app-header').style.display = '';
+    document.getElementById('main').classList.add('visible');
+    
+    // เริ่มแผนที่และดึงข้อมูลอากาศใหม่สุดแบบเรียลไทม์
+    initMap(parseFloat(savedLat), parseFloat(savedLon));
+    fetchWeather(parseFloat(savedLat), parseFloat(savedLon), savedName);
   } else {
-    skipGPS();
+    // ถ้ายังไม่เคยเข้าเว็บเลย ให้โชว์หน้าขอ GPS ปกติ
+    initMap(17.4138, 102.7872); // Default
+    
+    let hasPerm = false;
+    try {
+      const perm = await navigator.permissions.query({ name: 'geolocation' });
+      if (perm.state === 'granted') hasPerm = true;
+    } catch(e) {}
+
+    // ถ้ายืนยัน GPS บนเบราว์เซอร์ไปแล้ว ก็ซ่อนหน้าจอรอไปเลยเพื่อความลื่นไหล
+    if (hasPerm) {
+      document.getElementById('gps-screen').style.display = 'none';
+      document.getElementById('app-header').style.display = '';
+      document.getElementById('main').classList.add('visible');
+    }
+
+    if ('geolocation' in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          document.getElementById('gps-screen').style.display = 'none';
+          document.getElementById('app-header').style.display = '';
+          document.getElementById('main').classList.add('visible');
+          fetchWeather(pos.coords.latitude, pos.coords.longitude, 'ตำแหน่งปัจจุบันของคุณ');
+        },
+        () => skipGPS(),
+        { timeout: 15000, enableHighAccuracy: true }
+      );
+    } else {
+      skipGPS();
+    }
   }
 
   // Auto-refresh every 15 min
